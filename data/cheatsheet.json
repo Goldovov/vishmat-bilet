@@ -1,0 +1,59 @@
+[
+  {
+    "section": "Таблица производных",
+    "items": [
+      { "name": "Константа", "formula": "$(C)' = 0$" },
+      { "name": "Степенная", "formula": "$(x^\\alpha)' = \\alpha x^{\\alpha-1},\\; (\\sqrt{x})'=\\frac{1}{2\\sqrt{x}},\\; (\\frac{1}{x})'=-\\frac{1}{x^2}$" },
+      { "name": "Показательная", "formula": "$(e^x)' = e^x,\\quad (a^x)' = a^x \\ln a$" },
+      { "name": "Логарифм", "formula": "$(\\ln x)' = \\frac{1}{x},\\quad (\\log_a x)' = \\frac{1}{x\\ln a}$" },
+      { "name": "Синус / косинус", "formula": "$(\\sin x)' = \\cos x,\\quad (\\cos x)' = -\\sin x$" },
+      { "name": "Тангенс / котангенс", "formula": "$(\\operatorname{tg} x)' = \\frac{1}{\\cos^2 x},\\quad (\\operatorname{ctg} x)' = -\\frac{1}{\\sin^2 x}$" },
+      { "name": "Арксинус / арккосинус", "formula": "$(\\arcsin x)' = \\frac{1}{\\sqrt{1-x^2}},\\quad (\\arccos x)' = -\\frac{1}{\\sqrt{1-x^2}}$" },
+      { "name": "Арктангенс / арккотангенс", "formula": "$(\\operatorname{arctg} x)' = \\frac{1}{1+x^2},\\quad (\\operatorname{arcctg} x)' = -\\frac{1}{1+x^2}$" }
+    ]
+  },
+  {
+    "section": "Правила дифференцирования",
+    "items": [
+      { "name": "Произведение", "formula": "$(uv)' = u'v + uv'$" },
+      { "name": "Частное", "formula": "$\\left(\\frac{u}{v}\\right)' = \\frac{u'v - uv'}{v^2}$" },
+      { "name": "Сложная функция", "formula": "$(f(g(x)))' = f'(g(x))\\cdot g'(x)$" },
+      { "name": "Параметрическая", "formula": "$y'_x = \\frac{y'_t}{x'_t}$" },
+      { "name": "Логарифмическое", "formula": "$(u^v)' = u^v\\left(v'\\ln u + v\\frac{u'}{u}\\right)$" },
+      { "name": "Касательная и нормаль", "formula": "$y = f(x_0) + f'(x_0)(x-x_0),\\quad y = f(x_0) - \\frac{1}{f'(x_0)}(x-x_0)$" }
+    ]
+  },
+  {
+    "section": "Пределы и эквивалентные б.м. (при x → 0)",
+    "items": [
+      { "name": "1-й замечательный", "formula": "$\\lim_{x\\to 0}\\frac{\\sin x}{x} = 1$" },
+      { "name": "2-й замечательный", "formula": "$\\lim_{x\\to\\infty}\\left(1+\\frac{1}{x}\\right)^x = e,\\quad \\lim_{t\\to 0}(1+t)^{1/t} = e$" },
+      { "name": "Тригонометрия", "formula": "$\\sin x \\sim x,\\quad \\operatorname{tg} x \\sim x,\\quad \\arcsin x \\sim x,\\quad \\operatorname{arctg} x \\sim x$" },
+      { "name": "Косинус", "formula": "$1 - \\cos x \\sim \\frac{x^2}{2}$" },
+      { "name": "Показательная и логарифм", "formula": "$e^x - 1 \\sim x,\\quad a^x - 1 \\sim x\\ln a,\\quad \\ln(1+x) \\sim x$" },
+      { "name": "Степенная", "formula": "$(1+x)^\\alpha - 1 \\sim \\alpha x$" },
+      { "name": "Правило Лопиталя", "formula": "$\\lim\\frac{f(x)}{g(x)} = \\lim\\frac{f'(x)}{g'(x)}$ при $\\left[\\frac{0}{0}\\right]$ или $\\left[\\frac{\\infty}{\\infty}\\right]$" }
+    ]
+  },
+  {
+    "section": "Матрицы и СЛАУ",
+    "items": [
+      { "name": "Обратная матрица", "formula": "$A^{-1} = \\frac{1}{\\det A}(A_{ij})^T,\\quad A_{ij} = (-1)^{i+j}M_{ij}$" },
+      { "name": "Метод Крамера", "formula": "$x_i = \\frac{\\Delta_i}{\\Delta}\\; (\\Delta \\ne 0)$" },
+      { "name": "Матричный метод", "formula": "$AX = B \\implies X = A^{-1}B$" },
+      { "name": "Кронекер – Капелли", "formula": "$r(A)=r(A|B)=n \\Rightarrow 1\\text{ реш.};\\; r<n \\Rightarrow \\infty;\\; r(A)<r(A|B) \\Rightarrow \\varnothing$" }
+    ]
+  },
+  {
+    "section": "Векторы и Геометрия",
+    "items": [
+      { "name": "Скалярное произведение", "formula": "$\\vec{a}\\cdot\\vec{b} = x_1x_2+y_1y_2+z_1z_2 = |\\vec{a}||\\vec{b}|\\cos\\varphi$" },
+      { "name": "Векторное произведение", "formula": "$|\\vec{a}\\times\\vec{b}| = S_{\\text{паралл.}},\\quad S_{\\triangle} = \\frac{1}{2}|\\vec{a}\\times\\vec{b}|$" },
+      { "name": "Смешанное произведение", "formula": "$|(\\vec{a},\\vec{b},\\vec{c})| = V_{\\text{паралл.}},\\quad V_{\\text{пир.}} = \\frac{1}{6}|(\\vec{a},\\vec{b},\\vec{c})|$" },
+      { "name": "Расстояние до прямой", "formula": "$d = \\frac{|Ax_0+By_0+C|}{\\sqrt{A^2+B^2}}$" },
+      { "name": "Расстояние до плоскости", "formula": "$d = \\frac{|Ax_0+By_0+Cz_0+D|}{\\sqrt{A^2+B^2+C^2}}$" },
+      { "name": "Угол прямая–плоскость", "formula": "$\\sin\\varphi = \\frac{|\\vec{s}\\cdot\\vec{n}|}{|\\vec{s}||\\vec{n}|}$" },
+      { "name": "Эллипс / Гипербола / Парабола", "formula": "$\\frac{x^2}{a^2}+\\frac{y^2}{b^2}=1;\\quad \\frac{x^2}{a^2}-\\frac{y^2}{b^2}=1;\\quad y^2=2px$" }
+    ]
+  }
+]
