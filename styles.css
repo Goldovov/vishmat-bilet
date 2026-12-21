@@ -918,3 +918,12 @@ details:not([open]) summary {margin:0}
 .first-step {background:var(--surface-2);border-radius:14px;padding:13px}
 .first-step p {margin:8px 0;line-height:1.55}
 .first-step .line {margin-top:6px;padding:12px}
+
+.spoken {min-width:0;font-size:16px;line-height:1.55;text-align:left;color:var(--text)}
+.spoken-label {font-size:13px;color:var(--accent);font-weight:700;margin-bottom:6px}
+.spoken-formula {background:var(--surface-2);border-radius:12px;padding:11px 12px;text-align:center;margin-top:12px;overflow-x:auto}
+.source-note {margin-top:13px;padding-top:10px;border-top:1px solid var(--border)}
+.source-note summary {font-size:14px;font-weight:600;line-height:1.5;padding:4px 0}
+.source-note .para {font-size:15px;margin:8px 0 0;overflow-wrap:anywhere}
+.source-note .para+.para {padding-top:10px;border-top:1px dashed var(--border)}
+.flashcard {scroll-margin-top:calc(74px + var(--safe-top))}

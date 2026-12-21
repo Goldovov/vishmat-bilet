@@ -216,6 +216,25 @@
     return s;
   }
 
+  function answerBlock(item) {
+    const spoken = state.data.spoken[item.id];
+    const theory = item.theoryId && state.data.theory.find(t=>t.id===item.theoryId);
+    const source = item.pages ? `Запись по Школково · с. ${item.pages}`
+      : item.quick || theory ? 'Запись по теории билета'
+      : item.photo ? `Как в конспекте · ${escHtml(item.photo)}` : 'Запись в конспекте';
+    const original = item.quick || item.a;
+    if (!spoken) return formatRich(original);
+    return `<div class="spoken" data-spoken="${item.id}">
+      <div class="spoken-label">Как ответить вслух</div>
+      <div class="spoken-text">${escHtml(spoken.text)}</div>
+      ${spoken.formula ? `<div class="spoken-formula">${formatRich(spoken.formula)}</div>` : ''}
+      <details class="source-note"><summary>${source}</summary>
+        <div class="para">${formatRich(original)}</div>
+        ${theory && theory.quick !== original ? `<div class="para">${formatRich(theory.quick)}</div>` : ''}
+      </details>
+    </div>`;
+  }
+
   function renderMath(root) {
     if (!root || !window.renderMathInElement) return;
     try {
@@ -344,6 +363,17 @@
       main.querySelector('[data-sim-check="p2"]').closest('.card').scrollIntoView();
     });
     main.querySelectorAll('[data-learn]').forEach(b=>b.onclick=()=>startLesson(studyCards().find(c=>c.id===b.dataset.learn)));
+    main.querySelectorAll('.source-note').forEach(note => {
+      note.ontoggle = () => {
+        if (!note.open || !note.isConnected) return;
+        const bottom = document.getElementById('tabbar').getBoundingClientRect().top;
+        const top = document.querySelector('.topbar').getBoundingClientRect().bottom + 10;
+        const rect = note.getBoundingClientRect();
+        if (rect.bottom > bottom) {
+          window.scrollBy(0, Math.max(0, Math.min(rect.top - top, rect.bottom - bottom + 12)));
+        }
+      };
+    });
     const active = main.querySelector('.chips .active');
     if (active) active.parentElement.scrollLeft = active.offsetLeft - active.parentElement.offsetLeft - 12;
     renderMath(main);
@@ -489,7 +519,7 @@
       <progress max="3" value="${Math.min(3,v.step+1)}"></progress></div><h1>${l.title}</h1>`;
     if (v.step === 0) {
       el.innerHTML = header + `<section class="card study">${l.idea}</section><section class="card study example"><b>На примере</b>${l.example}</section>
-        <details class="card study"><summary>Как сказать на экзамене</summary>${formatRich(c.a)}</details>
+        <details class="card study"><summary>Показать ответ для экзамена</summary>${answerBlock(c)}</details>
         <button class="btn btn-primary" id="try">Попробовать самому →</button>${geometryLinks(c)}`;
       el.querySelector('#try').onclick=()=>advance(1);
     } else if (v.step === 1) {
@@ -506,7 +536,7 @@
       el.querySelector('#recall')?.addEventListener('click',()=>advance(2));
     } else if (v.step === 2) {
       el.innerHTML = header + `<section class="card study"><b>${formatRich(c.q)}</b>Скажи своими словами. Какие условия важно назвать?</section>
-        ${v.open ? `<section class="card study">${formatRich(c.a)}</section>
+        ${v.open ? `<section class="card study">${answerBlock(c)}</section>
         <div class="grid-2"><button class="btn btn-secondary" data-grade="1">Пока сложно</button><button class="btn btn-primary" data-grade="3">Вспомнил</button></div>` :
         `<details class="card study"><summary>Подсказка</summary>${l.idea}</details><button id="check" class="btn btn-primary">Сверить ответ</button>`}`;
       el.querySelector('#check')?.addEventListener('click',()=>{v.open=true;advance(2)});
@@ -618,7 +648,7 @@
         </div>
         <div class="fc-question">${formatRich(card.q)}</div>
         ${state.fcRevealed ? `
-          <div class="fc-answer">${formatRich(card.a)}</div>
+          <div class="fc-answer">${answerBlock(card)}</div>
         ` : `
           <div class="card-sub" style="padding-top:10px;">Проговори ответ про себя, затем открой проверку.</div>
         `}
@@ -661,7 +691,12 @@
 
     if (card) {
       const rev = el.querySelector('#btn-fc-reveal');
-      if (rev) rev.onclick = () => { state.fcRevealed = true; haptic('light'); render(); };
+      if (rev) rev.onclick = () => {
+        state.fcRevealed = true;
+        haptic('light');
+        render();
+        el.querySelector('.flashcard').scrollIntoView({ block:'start' });
+      };
       const no = el.querySelector('#btn-fc-no');
       if (no) no.onclick = () => {
         record(card, 1);
@@ -745,7 +780,7 @@
           <button class="chip" id="btn-ex-exit">Выйти из тренировки</button>
         </div>
         ${ex.wrong.map(c => `<section class="card stack">
-          <b>${formatRich(c.q)}</b><div class="fc-answer">${formatRich(c.a)}</div>
+          <b>${formatRich(c.q)}</b><div class="fc-answer">${answerBlock(c)}</div>
           ${c.lesson ? lessonButton(c) : ''}
           ${c.theoryId ? `<button class="btn btn-secondary" data-detail="${c.theoryId}">Разобрать теорию</button>` : ''}
         </section>`).join('')}`;
@@ -771,7 +806,7 @@
         <progress value="${ex.idx+1}" max="${total}"></progress></div>
       <section class="card flashcard">
         <div class="fc-question">${formatRich(card.q)}</div>
-        ${ex.revealed ? `<div class="fc-answer">${formatRich(card.a)}</div>
+        ${ex.revealed ? `<div class="fc-answer">${answerBlock(card)}</div>
           <div class="card-sub">${topic ? 'Теория · Билеты № ' + topic.tickets.join(', ') : card.pages ? 'Школково · с. ' + card.pages : 'Карточка фейсконтроля'}</div>`
           : '<div class="card-sub">Ответь вслух, как преподавателю. Потом сверь формулировку и условия.</div>'}
       </section>
@@ -803,7 +838,7 @@
     const list = state.data.theory.filter((item) => {
       if (state.theoryFilter !== 'all' && item.topic !== state.theoryFilter) return false;
       if (state.theoryOnlyUnlearned && state.progress.theory[item.id] === 3) return false;
-      if (q && !item.title.toLowerCase().includes(q) && !item.quick.toLowerCase().includes(q)) return false;
+      if (q && !item.title.toLowerCase().includes(q) && !item.quick.toLowerCase().includes(q) && !state.data.spoken[item.id]?.text.toLowerCase().includes(q)) return false;
       return true;
     });
 
@@ -882,11 +917,8 @@
       </div>
 
       <div id="th-answer-area" class="stack">
+        <div class="card">${answerBlock(item)}</div>
         ${linkedLessons().filter(c=>theoryId(c.lesson)===id).map(lessonButton).join('')}
-        <div class="layer-box layer-quick">
-          <div class="layer-head"><span>Главное для ответа</span></div>
-          <div class="para">${formatRich(item.quick)}</div>
-        </div>
 
         <div class="layer-box layer-l3">
           <div class="layer-head"><span style="color:var(--green);">● На 3 · База и определения</span></div>
@@ -941,10 +973,10 @@
     `;
 
     // Keep the short answer visible while the longer sections open independently.
-    el.querySelectorAll('#th-answer-area > .layer-box:not(.layer-quick):not(.hidden)').forEach((box,i) => {
+    el.querySelectorAll('#th-answer-area > .layer-box:not(.layer-quick):not(.hidden)').forEach(box => {
       const section = document.createElement('details');
       section.className = box.className;
-      section.open = i === 0;
+      section.open = false;
       const title = document.createElement('summary');
       title.textContent = box.querySelector('.layer-head span').textContent.replace('● ', '');
       box.querySelector('.layer-head span').remove();
@@ -1283,8 +1315,10 @@
           <div style="font-weight:700;">${escHtml(q.title)}</div>
           <button class="btn btn-secondary btn-sm" data-sim-th="${idx}">Показать ответ</button>
           <div id="sim-th-${idx}" class="hidden stack" style="border-top:1px dashed var(--border);padding-top:10px;">
-            <div class="layer-box layer-quick"><strong>За 30 сек:</strong> ${formatRich(q.quick)}</div>
-            ${q.full.map((p) => `<p class="para">${formatRich(p)}</p>`).join('')}
+            ${answerBlock(q)}
+            <details><summary>Полный ответ по билету</summary>
+              ${q.full.map((p) => `<p class="para">${formatRich(p)}</p>`).join('')}
+            </details>
           </div>
         </div>
       `).join('')}
@@ -1421,7 +1455,7 @@
       </div>
       <div class="card flashcard">
         <div class="fc-question">${formatRich(card.q)}</div>
-        ${view.revealed ? `<div class="fc-answer">${formatRich(card.a)}</div>` : `<div class="card-sub">Вспомни ответ и нажми кнопку ниже</div>`}
+        ${view.revealed ? `<div class="fc-answer">${answerBlock(card)}</div>` : `<div class="card-sub">Вспомни ответ и нажми кнопку ниже</div>`}
       </div>
       ${!view.revealed ? `
         <button class="btn btn-primary" id="b5-rev">Показать ответ</button>
@@ -1444,7 +1478,7 @@
     el.innerHTML = `
       <div class="card" style="background:var(--accent-soft);border-color:rgba(37,99,235,.25);">
         <div class="card-title" style="margin:0 0 4px;">Режим «Утро перед экзаменом»</div>
-        <div class="card-sub">Только самые главные выжимки за 30 секунд по всем 55 вопросам теории — без воды. Пробеги глазами перед аудиторией!</div>
+        <div class="card-sub">Короткие устные ответы на 55 вопросов. Формулы и подробности открываются под ответом.</div>
       </div>
       <div class="stack">
         ${state.data.theory.map((q) => `
@@ -1454,7 +1488,7 @@
               <span class="dot dot-${state.progress.theory[q.id] || 0}"></span>
             </div>
             <div style="font-weight:700;font-size:14.5px;">${escHtml(q.title)}</div>
-            <div style="font-size:14px;color:var(--text-muted);">${formatRich(q.quick)}</div>
+            ${answerBlock(q)}
           </div>
         `).join('')}
       </div>
@@ -1534,15 +1568,16 @@
     });
 
     try {
-      const [theory, tickets, practiceTypes, facecontrol, geometry, cheatsheet] = await Promise.all([
+      const [theory, tickets, practiceTypes, facecontrol, geometry, spoken, cheatsheet] = await Promise.all([
         fetch('data/theory.json').then((r) => r.json()),
         fetch('data/tickets.json').then((r) => r.json()),
         fetch('data/practice_types.json').then((r) => r.json()),
         fetch('data/facecontrol.json?v=6').then((r) => r.json()),
         fetch('data/geometry.json?v=7').then(r=>r.json()),
+        fetch('data/spoken.json?v=8').then(r=>r.json()),
         fetch('data/cheatsheet.json').then((r) => r.json()),
       ]);
-      state.data = { theory, tickets, practiceTypes, facecontrol, geometry, cheatsheet };
+      state.data = { theory, tickets, practiceTypes, facecontrol, geometry, spoken, cheatsheet };
       updateClock();
       render();
     } catch (err) {
