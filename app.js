@@ -35,7 +35,7 @@
 
   // App state
   const state = {
-    data: { theory: [], tickets: [], practiceTypes: [], facecontrol: [], cheatsheet: [] },
+    data: { theory: [], tickets: [], practiceTypes: [], geometry: {cards:[], hints:{}}, facecontrol: [], cheatsheet: [] },
     tab: 'home',
     viewStack: [], // sub-views for back navigation
     fcCat: 'core',
@@ -287,7 +287,7 @@
     const clock = document.getElementById('countdown');
     if (!clock) return;
     clock.textContent = getCountdownText();
-    const count = state.data.facecontrol.filter(due).length;
+    const count = studyCards().filter(due).length;
     if (count !== Number(document.getElementById('review')?.dataset.count || 0)) render();
   }
 
@@ -321,7 +321,8 @@
 
     if (state.viewStack.length > 0) {
       const top = state.viewStack[state.viewStack.length - 1];
-      if (top.type === 'exam') renderFacecontrolExam(main, top);
+      if (top.type === 'geometry') renderGeometry(main);
+      else if (top.type === 'exam') renderFacecontrolExam(main, top);
       else if (top.type === 'lesson') renderLesson(main, top);
       else if (top.type === 'catalog') main.innerHTML = `<h1>Темы с нуля</h1><div class="card-sub">Короткие уроки по конспектам группы и материалам Никитоса</div><section class="card lines">${lessons().map(lessonButton).join('')}</section>`;
       else if (top.type === 'theoryDetail') renderTheoryDetail(main, top.id);
@@ -336,7 +337,13 @@
       else if (state.tab === 'practice') renderPracticeList(main);
       else if (state.tab === 'tickets') renderTicketsMap(main);
     }
-    main.querySelectorAll('[data-learn]').forEach(b=>b.onclick=()=>startLesson(state.data.facecontrol.find(c=>c.id===b.dataset.learn)));
+    main.querySelectorAll('[data-geo]').forEach(b=>b.onclick=()=>pushView({type:'geometry'}));
+    main.querySelectorAll('[data-task2]').forEach(b=>b.onclick=()=>{
+      const num = Number(b.dataset.task2);
+      pushView({type:'ticketSim',num});
+      main.querySelector('[data-sim-check="p2"]').closest('.card').scrollIntoView();
+    });
+    main.querySelectorAll('[data-learn]').forEach(b=>b.onclick=()=>startLesson(studyCards().find(c=>c.id===b.dataset.learn)));
     const active = main.querySelector('.chips .active');
     if (active) active.parentElement.scrollLeft = active.offsetLeft - active.parentElement.offsetLeft - 12;
     renderMath(main);
@@ -367,10 +374,55 @@
       <small>${due(c) ? 'Повторить' : state.progress.fc[c.id] === 3 ? '✓ Знаю' : 'Разобрать'} →</small></button>`;
   }
 
+  const studyCards = () => [...state.data.facecontrol, ...state.data.geometry.cards];
+  const linkedLessons = () => [...lessons(), ...state.data.geometry.cards];
+  function geometryButton() {
+    return `<button class="card exam-entry" data-geo>
+      <span><b>Аналитическая геометрия</b><small>Школково · 12 тем для подготовки</small></span>
+      <span aria-hidden="true">→</span></button>`;
+  }
+
+  function geometryLinks(card) {
+    if (!card.tickets?.length) return '';
+    return `<div class="card stack"><b>Задание 2 · Перейти к билету</b>
+      <div class="row" style="flex-wrap:wrap">${card.tickets.map(n=>`<button class="chip" data-task2="${n}">№ ${n}${state.progress.solvedTasks[n+'-2']?' ✓':''}</button>`).join('')}</div></div>`;
+  }
+
+  function renderGeometry(el) {
+    const cards = state.data.geometry.cards;
+    const core = cards.filter(c=>c.tickets.length);
+    const extra = cards.filter(c=>!c.tickets.length);
+    const known = core.filter(c=>state.progress.fc[c.id]===3).length;
+    el.innerHTML = `<span class="card-sub">По материалам Школково · 25 страниц</span>
+      <h1>Аналитическая геометрия</h1>
+      <div class="card stack"><b>Задание 2 во всех 30 билетах</b>
+        <div>Выбери тему или найди свой билет. В каждом задании есть подсказка для первого шага.</div>
+        <select class="search-input" id="geom-num" aria-label="Выбрать билет"><option value="">Найти задание по номеру билета</option>
+        ${state.data.tickets.map(t=>`<option value="${t.num}">Билет № ${t.num}</option>`).join('')}</select>
+        <button class="btn btn-primary" id="geo-drill">Ответить устно · 3 вопроса</button>
+      </div>
+      <div class="row-between"><h2>В первую очередь</h2><small>Знаю ${known} / ${core.length}</small></div>
+      <div class="card lines">${core.map(lessonButton).join('')}</div>
+      <h2>Если останется время</h2>
+      <div class="card-sub">Эти темы есть в PDF. В 30 билетах отдельных заданий по ним нет.</div>
+      <div class="card lines">${extra.map(lessonButton).join('')}</div>`;
+    el.querySelector('#geom-num').onchange = e => {
+      if (!e.target.value) return;
+      const num = Number(e.target.value);
+      pushView({type:'ticketSim',num});
+      el.querySelector('[data-sim-check="p2"]').closest('.card').scrollIntoView();
+    };
+    el.querySelector('#geo-drill').onclick = () => {
+      const pool = [...core];
+      const batch = Array.from({length:3},()=>pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
+      pushView({type:'blitz5',cards:batch,idx:0,score:0,revealed:false});
+    };
+  }
+
   function renderHome(el) {
     const bars = getStats();
     const next = nextLesson();
-    const reviews = state.data.facecontrol.filter(due);
+    const reviews = studyCards().filter(due);
     el.innerHTML = `
       <div class="deadline"><span>Чт, 24 декабря · 09:00 МСК</span><strong id="countdown">${getCountdownText()}</strong></div>
       <section class="hero">
@@ -392,6 +444,7 @@
         <span><b>Пробный экзамен</b><small>Фейсконтроль · 2–3 вопроса → билет</small></span>
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
       </button>
+      ${geometryButton()}
       <div class="row-between"><h2>Темы с нуля</h2><button class="chip" id="catalog">Все ${route.length} →</button></div>
       <section class="card lines">${lessons().filter(c=>c!==next).slice(0,3).map(lessonButton).join('')}</section>
       <h2>Мой прогресс</h2>
@@ -432,19 +485,19 @@
   function renderLesson(el, v) {
     const c = v.card, l = c.lesson;
     const advance = step => { v.step = step; render(); window.scrollTo(0,0); };
-    const header = `<div class="row-between"><span class="badge badge-blue">${['1 · Разберись','2 · Проверь себя','3 · Вспомни','Итог'][v.step]}</span>
+    const header = `${c.pages ? `<div class="card-sub">Школково · с. ${c.pages}</div>` : ""}<div class="row-between"><span class="badge badge-blue">${['1 · Разберись','2 · Проверь себя','3 · Вспомни','Итог'][v.step]}</span>
       <progress max="3" value="${Math.min(3,v.step+1)}"></progress></div><h1>${l.title}</h1>`;
     if (v.step === 0) {
       el.innerHTML = header + `<section class="card study">${l.idea}</section><section class="card study example"><b>На примере</b>${l.example}</section>
         <details class="card study"><summary>Как сказать на экзамене</summary>${formatRich(c.a)}</details>
-        <button class="btn btn-primary" id="try">Попробовать самому →</button>`;
+        <button class="btn btn-primary" id="try">Попробовать самому →</button>${geometryLinks(c)}`;
       el.querySelector('#try').onclick=()=>advance(1);
     } else if (v.step === 1) {
       const answered = v.pick !== undefined;
       el.innerHTML = header + `<div class="card study">${l.test}</div>
         ${v.order.map(i=>`<button class="btn option ${answered ? i===0?'correct':i===v.pick?'wrong':'':''}" data-answer="${i}" ${answered?'disabled':''}>${l.choices[i]} ${answered && i===0?'✓':''}</button>`).join('')}
         ${answered ? `<section class="card study example"><b>${v.pick===0?'Верно':'Разберём ответ'}</b>${l.why}</section>
-        <button class="btn btn-primary" id="recall">Вспомнить определение →</button>` : ''}`;
+        <button class="btn btn-primary" id="recall">Ответить вслух →</button>` : ''}`;
       el.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>{
         v.pick=Number(b.dataset.answer);
         if(v.pick!==0) record(c,1);
@@ -465,14 +518,16 @@
         advance(3);
       });
     } else {
-      const next = nextLesson();
+      const group = state.data.geometry.cards.filter(x=>!!x.tickets.length===!!c.tickets?.length);
+      const next = c.pages ? group[(group.indexOf(c)+1)%group.length] : nextLesson();
       el.innerHTML = header + `<div class="card study example"><b>${v.grade===3?'Вспомнил без подсказки':'Урок пройден'}</b>
         ${v.grade===3?'Закрепи ответ позже.':'После ошибки или подсказки полезно вспомнить ответ ещё раз.'}
         Повторение появится на главной через ${v.interval < 3600000 ? '10 минут' : v.interval < 43200000 ? '6 часов' : 'сутки'}.</div>
         <button class="btn btn-primary" id="next">Дальше · ${next.lesson.title} →</button>
         ${l.practice?'<button class="btn btn-secondary" id="solve">Задачи из билетов</button>':''}
-        <button class="btn btn-secondary" id="read">Открыть теорию</button>`;
-      el.querySelector('#read').onclick=()=>pushView({type:'theoryDetail',id:theoryId(l)});
+        ${geometryLinks(c)}
+        ${l.theory ? '<button class="btn btn-secondary" id="read">Открыть теорию</button>' : ''}`;
+      el.querySelector('#read')?.addEventListener('click',()=>pushView({type:'theoryDetail',id:theoryId(l)}));
       el.querySelector('#solve')?.addEventListener('click',()=>pushView({type:'practiceDetail',id:l.practice}));
       el.querySelector('#next').onclick=()=>{ state.viewStack.pop(); startLesson(next); };
     }
@@ -653,7 +708,12 @@
     const second = pick(oral.filter(c => !c.related.includes(first.id)));
     const cards = [first, second];
     if (Math.random() < 0.5) {
-      cards.push(pick(original.filter(c => c !== first && !second.related.includes(c.id))));
+      const geometry = state.data.geometry.cards.filter(c =>
+        c.tickets.length && theoryId(c.lesson) !== second.theoryId &&
+        !c.related.includes(first.id)
+      );
+      const remaining = original.filter(c => c !== first && !second.related.includes(c.id));
+      cards.push(pick(geometry.length && Math.random() < 0.5 ? geometry : remaining));
     }
     for (let i = cards.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -712,7 +772,7 @@
       <section class="card flashcard">
         <div class="fc-question">${formatRich(card.q)}</div>
         ${ex.revealed ? `<div class="fc-answer">${formatRich(card.a)}</div>
-          <div class="card-sub">${topic ? 'Теория · Билеты № ' + topic.tickets.join(', ') : 'Карточка фейсконтроля'}</div>`
+          <div class="card-sub">${topic ? 'Теория · Билеты № ' + topic.tickets.join(', ') : card.pages ? 'Школково · с. ' + card.pages : 'Карточка фейсконтроля'}</div>`
           : '<div class="card-sub">Ответь вслух, как преподавателю. Потом сверь формулировку и условия.</div>'}
       </section>
       ${ex.revealed ? `<div class="grid-2">
@@ -822,7 +882,7 @@
       </div>
 
       <div id="th-answer-area" class="stack">
-        ${lessons().filter(c=>theoryId(c.lesson)===id).map(lessonButton).join('')}
+        ${linkedLessons().filter(c=>theoryId(c.lesson)===id).map(lessonButton).join('')}
         <div class="layer-box layer-quick">
           <div class="layer-head"><span>Главное для ответа</span></div>
           <div class="para">${formatRich(item.quick)}</div>
@@ -997,6 +1057,7 @@
         <div class="card-sub">Всего 23 типа закрывают все 120 задач из 30 билетов. Внутри каждого типа — алгоритм, ошибки и реальные задачи с решениями.</div>
       </div>
 
+      ${geometryButton()}
       <div class="chips">
         <button class="chip ${state.practiceBlock === 0 ? 'active' : ''}" data-pb="0">Все 4 блока</button>
         ${PRACTICE_BLOCKS.map((b) => `
@@ -1240,6 +1301,10 @@
               </label>
             </div>
             <div class="math-block" style="font-weight:600;">${formatRich(tk.prompt)}</div>
+            ${tk.num===2 ? `<details class="first-step"><summary>С чего начать?</summary>
+              <p>${state.data.geometry.hints[num]}</p>
+              ${!fresh ? state.data.geometry.cards.filter(c=>c.tickets.includes(num)).map(lessonButton).join('') : ''}
+            </details>` : ''}
             <div class="row" style="flex-wrap:wrap;">
               ${pt ? `<button class="btn btn-secondary btn-sm" data-sim-hint="${tk.num}">Алгоритм</button>` : ''}
               <button class="btn btn-secondary btn-sm" data-sim-sol="${tk.num}">Решение</button>
@@ -1342,7 +1407,7 @@
         <div class="card stack" style="text-align:center;padding:24px 16px;">
           <div class="card-title" style="font-size:20px;">Повторение завершено</div>
           <div class="card-sub">Знал: <strong>${view.score} из ${view.cards.length}</strong></div>
-          <button class="btn btn-primary" id="btn-b5-done">На главную</button>
+          <button class="btn btn-primary" id="btn-b5-done">Вернуться</button>
         </div>
       `;
       el.querySelector('#btn-b5-done').onclick = () => goBack();
@@ -1469,14 +1534,15 @@
     });
 
     try {
-      const [theory, tickets, practiceTypes, facecontrol, cheatsheet] = await Promise.all([
+      const [theory, tickets, practiceTypes, facecontrol, geometry, cheatsheet] = await Promise.all([
         fetch('data/theory.json').then((r) => r.json()),
         fetch('data/tickets.json').then((r) => r.json()),
         fetch('data/practice_types.json').then((r) => r.json()),
         fetch('data/facecontrol.json?v=6').then((r) => r.json()),
+        fetch('data/geometry.json?v=7').then(r=>r.json()),
         fetch('data/cheatsheet.json').then((r) => r.json()),
       ]);
-      state.data = { theory, tickets, practiceTypes, facecontrol, cheatsheet };
+      state.data = { theory, tickets, practiceTypes, facecontrol, geometry, cheatsheet };
       updateClock();
       render();
     } catch (err) {

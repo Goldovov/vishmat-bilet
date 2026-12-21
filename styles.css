@@ -913,3 +913,8 @@ details:not([open]) summary {margin:0}
 .exam-entry small {display:block;color:var(--text-muted);font-size:13px;margin-top:3px}
 .exam-entry svg {color:var(--accent);flex:none}
 .btn-green {background:var(--green)}
+
+.card:has([data-sim-check="p2"]) {scroll-margin-top:calc(74px + var(--safe-top))}
+.first-step {background:var(--surface-2);border-radius:14px;padding:13px}
+.first-step p {margin:8px 0;line-height:1.55}
+.first-step .line {margin-top:6px;padding:12px}
