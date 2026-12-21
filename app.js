@@ -13,6 +13,8 @@
 
   const FC_CATS = {
     core: 'Основы',
+    oral: 'Из билетов',
+    original: 'Карточки допуска',
     notes: 'Из конспекта',
     exam: '★ Пометки экзамена',
     deriv: 'Таблица производных',
@@ -39,7 +41,6 @@
     fcCat: 'core',
     fcIndex: 0,
     fcRevealed: false,
-    fcExam: null, // { cards, idx, score, wrong: [], revealed }
     theoryFilter: 'all',
     theoryOnlyUnlearned: false,
     theorySearch: '',
@@ -134,6 +135,14 @@
   // Theme & Telegram init
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', state.progress.theme);
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    document.querySelector('meta[name="theme-color"]').content = bg;
+    try {
+      if (tg?.isVersionAtLeast?.('6.9')) {
+        tg.setHeaderColor(bg);
+        tg.setBackgroundColor(bg);
+      }
+    } catch {}
     const btn = document.getElementById('btn-theme');
     if (btn) btn.textContent = state.progress.theme === 'dark' ? '☼' : '☾';
   }
@@ -228,8 +237,9 @@
 
   // Stats helpers
   function getStats() {
-    const fcTotal = state.data.facecontrol.length || 1;
-    const fcDone = state.data.facecontrol.filter((c) => state.progress.fc[c.id] === 3).length;
+    const known = c => state.progress.fc[c.id] === 3;
+    const original = state.data.facecontrol.filter(c => !c.theoryId);
+    const oral = state.data.facecontrol.filter(c => c.theoryId);
 
     const thTotal = state.data.theory.length || 1;
     const thDone = state.data.theory.filter((q) => state.progress.theory[q.id] === 3).length;
@@ -238,8 +248,12 @@
     const prTotal = prList.length || 1;
     const prDone = prList.filter((p) => state.progress.practice[p.id] === 3).length;
 
-    const overall = Math.round(((fcDone / fcTotal) * 0.35 + (thDone / thTotal) * 0.35 + (prDone / prTotal) * 0.30) * 100);
-    return { fcDone, fcTotal, thDone, thTotal, prDone, prTotal, overall };
+    return [
+      ['original','Фейсконтроль',original.filter(known).length,original.length],
+      ['oral','Устно по билетам',oral.filter(known).length,oral.length],
+      ['theory','Теория',thDone,thTotal],
+      ['practice','Практика',prDone,prTotal]
+    ];
   }
 
   function getTicketReadiness(ticket) {
@@ -307,11 +321,12 @@
 
     if (state.viewStack.length > 0) {
       const top = state.viewStack[state.viewStack.length - 1];
-      if (top.type === 'lesson') renderLesson(main, top);
+      if (top.type === 'exam') renderFacecontrolExam(main, top);
+      else if (top.type === 'lesson') renderLesson(main, top);
       else if (top.type === 'catalog') main.innerHTML = `<h1>Темы с нуля</h1><div class="card-sub">Короткие уроки по конспектам группы и материалам Никитоса</div><section class="card lines">${lessons().map(lessonButton).join('')}</section>`;
       else if (top.type === 'theoryDetail') renderTheoryDetail(main, top.id);
       else if (top.type === 'practiceDetail') renderPracticeDetail(main, top.id);
-      else if (top.type === 'ticketSim') renderTicketSim(main, top.num);
+      else if (top.type === 'ticketSim') renderTicketSim(main, top.num, top.fresh);
       else if (top.type === 'blitz5') renderBlitz5(main, top);
       else if (top.type === 'morning') renderMorningMode(main);
     } else {
@@ -353,20 +368,19 @@
   }
 
   function renderHome(el) {
-    const st = getStats();
+    const bars = getStats();
     const next = nextLesson();
     const reviews = state.data.facecontrol.filter(due);
-    const bars = [['facecontrol','Фейсконтроль',st.fcDone,st.fcTotal],['theory','Теория',st.thDone,st.thTotal],['practice','Практика',st.prDone,st.prTotal]];
     el.innerHTML = `
       <div class="deadline"><span>Чт, 24 декабря · 09:00 МСК</span><strong id="countdown">${getCountdownText()}</strong></div>
       <section class="hero">
         <svg viewBox="0 0 180 180" aria-hidden="true">
-          <defs><pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse"><path d="M0 18V0H18" fill="none" stroke="#91ceba" opacity=".42"/></pattern></defs>
+          <defs><pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse"><path d="M0 18V0H18" fill="none" stroke="#c2caff" opacity=".42"/></pattern></defs>
           <rect width="180" height="180" fill="url(#grid)"/>
-          <path d="M0 126H180M72 0V180" stroke="#acdccc" opacity=".65"/>
-          <path d="M0 18Q72 234 144 18" fill="none" stroke="#cefa86" stroke-width="3"/>
+          <path d="M0 126H180M72 0V180" stroke="#cbd5ff" opacity=".65"/>
+          <path d="M0 18Q72 234 144 18" fill="none" stroke="#ffda92" stroke-width="3"/>
           <path d="M54 180L174 0" stroke="white" stroke-dasharray="5 4"/>
-          <circle cx="108" cy="99" r="6" fill="#cefa86" stroke="#12473f" stroke-width="2"/>
+          <circle cx="108" cy="99" r="6" fill="#ffda92" stroke="#2c3273" stroke-width="2"/>
         </svg>
         <div class="eyebrow">${due(next) ? 'Повторение' : 'Короткий урок'} · 3 шага</div>
         <h1>${next.lesson.title}</h1>
@@ -374,6 +388,10 @@
         <button class="btn" data-learn="${next.id}">${due(next) ? 'Повторить' : 'Начать урок'} <span>→</span></button>
       </section>
       ${reviews.length ? `<button class="line review" id="review" data-count="${reviews.length}">Пора повторить <b>${reviews.length} →</b></button>` : ''}
+      <button class="card exam-entry" id="exam-start">
+        <span><b>Пробный экзамен</b><small>Фейсконтроль · 2–3 вопроса → билет</small></span>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
       <div class="row-between"><h2>Темы с нуля</h2><button class="chip" id="catalog">Все ${route.length} →</button></div>
       <section class="card lines">${lessons().filter(c=>c!==next).slice(0,3).map(lessonButton).join('')}</section>
       <h2>Мой прогресс</h2>
@@ -384,8 +402,18 @@
         <div class="card-sub">Цель меняет глубину теории и набор типов задач в прогрессе.</div>
       </div>
       <button class="btn btn-secondary" id="btn-sync">Перенести прогресс</button>`;
+    el.querySelector('#exam-start').onclick = startExam;
     el.querySelector('#catalog').onclick = () => pushView({type:'catalog'});
-    el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>document.querySelector(`[data-tab="${b.dataset.go}"]`).click());
+    el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{
+      let tab = b.dataset.go;
+      if (tab === 'oral' || tab === 'original') {
+        state.fcCat = tab;
+        state.fcIndex = 0;
+        state.fcRevealed = false;
+        tab = 'facecontrol';
+      }
+      document.querySelector(`[data-tab="${tab}"]`).click();
+    });
     el.querySelector('#review')?.addEventListener('click',()=>pushView({type:'blitz5',cards:reviews,idx:0,score:0,revealed:false}));
     el.querySelectorAll('[data-set-mode]').forEach(b=>b.onclick=()=>{
       state.progress.mode = Number(b.dataset.setMode);
@@ -490,6 +518,7 @@
   function getFilteredFC() {
     const all = state.data.facecontrol;
     if (state.fcCat === 'core') return lessons();
+    if (state.fcCat === 'original') return all.filter(c=>!c.theoryId);
     if (state.fcCat === 'notes') return all.filter((c) => c.fromNotes);
     if (state.fcCat === 'exam') return all.filter((c) => !!c.examMark);
     if (state.fcCat === 'all') return all;
@@ -497,17 +526,19 @@
   }
 
   function renderFacecontrol(el) {
-    if (state.fcExam) {
-      renderFacecontrolExam(el);
-      return;
-    }
     const list = getFilteredFC();
     if (state.fcIndex >= list.length) state.fcIndex = 0;
     const card = list[state.fcIndex];
     const doneCount = list.filter((c) => state.progress.fc[c.id] === 3).length;
 
     el.innerHTML = `
-      <div class="row-between"><h2>Фейсконтроль</h2><button class="chip" id="btn-start-fc-exam">Экзамен · 5 вопросов</button></div>
+      <h1>Фейсконтроль</h1>
+      <div class="card stack">
+        <b>Устный допуск</b>
+        <div class="card-sub">Ответь на 2–3 вопроса из карточек и теории билетов. Если все ответы верны, вытянешь билет с двумя вопросами и четырьмя задачами.</div>
+        <button class="btn btn-primary" id="btn-start-fc-exam">Пройти фейсконтроль →</button>
+      </div>
+      <h2>Тренировка по карточкам</h2>
       <select class="search-input" id="fc-find" aria-label="Перейти к вопросу"><option value="">Найти вопрос среди всех карточек</option>
       ${state.data.facecontrol.map(c=>`<option value="${c.id}">${escHtml(c.lesson?.title || c.q)}</option>`).join('')}</select>
       <div class="chips" id="fc-cats">
@@ -562,12 +593,7 @@
       state.fcRevealed = false;
       render();
     };
-    el.querySelector('#btn-start-fc-exam').onclick = () => {
-      haptic('medium');
-      const shuffled = [...state.data.facecontrol].sort(() => Math.random() - 0.5).slice(0, 5);
-      state.fcExam = { cards: shuffled, idx: 0, score: 0, wrong: [], revealed: false };
-      render();
-    };
+    el.querySelector('#btn-start-fc-exam').onclick = startExam;
 
     el.querySelectorAll('[data-cat]').forEach((b) => {
       b.onclick = () => {
@@ -616,78 +642,100 @@
     }
   }
 
-  function renderFacecontrolExam(el) {
-    const ex = state.fcExam;
-    if (ex.idx >= ex.cards.length) {
-      const passed = ex.score === ex.cards.length;
+  function pick(list) {
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  function buildExam() {
+    const original = state.data.facecontrol.filter(c => !c.theoryId);
+    const oral = state.data.facecontrol.filter(c => c.theoryId);
+    const first = pick(original);
+    const second = pick(oral.filter(c => !c.related.includes(first.id)));
+    const cards = [first, second];
+    if (Math.random() < 0.5) {
+      cards.push(pick(original.filter(c => c !== first && !second.related.includes(c.id))));
+    }
+    for (let i = cards.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [cards[i], cards[j]] = [cards[j], cards[i]];
+    }
+    return { type:'exam', cards, idx:0, wrong:[], revealed:false };
+  }
+
+  function startExam() {
+    haptic('medium');
+    pushView(buildExam());
+  }
+
+  function renderFacecontrolExam(el, ex) {
+    const redraw = () => {
+      render();
+      window.scrollTo(0,0);
+    };
+    const total = ex.cards.length;
+    if (ex.idx === total) {
+      const passed = !ex.wrong.length;
       el.innerHTML = `
-        <div class="card stack" style="text-align:center;padding:24px 16px;">
-          <div class="card-title" style="font-size:20px;">${passed ? 'Фейсконтроль пройден!' : 'Есть что повторить'}</div>
-          <div class="card-sub" style="font-size:15px;">Результат: <strong>${ex.score} из ${ex.cards.length}</strong></div>
-          <div class="card-sub">${passed ? 'Все пять ответов верны. Можно переходить к билетам.' : 'Ниже ответы на сложные вопросы. Через 10 минут они появятся на главной.'}</div>
-          <div class="grid-2" style="margin-top:8px;">
-            <button class="btn btn-secondary" id="btn-ex-exit">К карточкам</button>
-            <button class="btn btn-primary" id="btn-ex-retry">Ещё раз</button>
-          </div>
+        <div class="card stack">
+          <span class="card-sub">Этап 1 из 2 · Верно ${total - ex.wrong.length} из ${total}</span>
+          <h1>${passed ? 'Фейсконтроль пройден' : 'Разберём ошибки'}</h1>
+          <div>${passed ? 'Теперь вытяни один из 30 билетов. В нём два вопроса по теории и четыре задачи.' : 'Сверь ответы ниже и попробуй снова. Эти вопросы вернутся на главную через 10 минут.'}</div>
+          ${passed ? '<button class="btn btn-primary" id="draw-ticket">Вытянуть билет →</button>' : ''}
+          <button class="btn btn-secondary" id="btn-ex-retry">Новый фейсконтроль</button>
+          <button class="chip" id="btn-ex-exit">Выйти из тренировки</button>
         </div>
-        ${ex.wrong.map((c) => `
-          <div class="card stack">
-            <div style="font-weight:700;color:var(--red);">${formatRich(c.q)}</div>
-            <div>${formatRich(c.a)}</div>
-            ${c.lesson ? lessonButton(c) : ''}
-          </div>
-        `).join('')}
-      `;
-      el.querySelector('#btn-ex-exit').onclick = () => { state.fcExam = null; render(); };
+        ${ex.wrong.map(c => `<section class="card stack">
+          <b>${formatRich(c.q)}</b><div class="fc-answer">${formatRich(c.a)}</div>
+          ${c.lesson ? lessonButton(c) : ''}
+          ${c.theoryId ? `<button class="btn btn-secondary" data-detail="${c.theoryId}">Разобрать теорию</button>` : ''}
+        </section>`).join('')}`;
+      el.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => pushView({type:'theoryDetail',id:b.dataset.detail}));
+      el.querySelector('#btn-ex-exit').onclick = goBack;
       el.querySelector('#btn-ex-retry').onclick = () => {
-        const shuffled = [...state.data.facecontrol].sort(() => Math.random() - 0.5).slice(0, 5);
-        state.fcExam = { cards: shuffled, idx: 0, score: 0, wrong: [], revealed: false };
-        render();
+        state.viewStack.pop();
+        startExam();
+      };
+      const draw = el.querySelector('#draw-ticket');
+      if (draw) draw.onclick = () => {
+        state.viewStack.pop();
+        state.tab = 'tickets';
+        pushView({type:'ticketSim', num:pick(state.data.tickets).num, fresh:true});
       };
       return;
     }
-
     const card = ex.cards[ex.idx];
+    const topic = card.theoryId && state.data.theory.find(t=>t.id===card.theoryId);
     el.innerHTML = `
-      <div class="row-between">
-        <span class="badge badge-amber">Вход в аудиторию · Вопрос ${ex.idx + 1}/5</span>
-        <button class="btn btn-secondary btn-sm" id="btn-ex-cancel">Выйти</button>
-      </div>
-      <div class="card flashcard">
+      <div class="row-between"><b>Фейсконтроль</b><button class="chip" id="btn-ex-cancel">Выйти</button></div>
+      <div class="row-between"><span class="card-sub">Этап 1 из 2 · Вопрос ${ex.idx+1} из ${total}</span>
+        <progress value="${ex.idx+1}" max="${total}"></progress></div>
+      <section class="card flashcard">
         <div class="fc-question">${formatRich(card.q)}</div>
-        ${ex.revealed ? `<div class="fc-answer">${formatRich(card.a)}</div>` : `<div class="card-sub">Отвечай вслух, как преподавателю у двери!</div>`}
-      </div>
-      ${!ex.revealed ? `
-        <button class="btn btn-primary" id="btn-ex-rev">Показать правильный ответ</button>
-      ` : `
-        <div class="grid-2">
-          <button class="btn btn-red" id="btn-ex-no">Ошибся</button>
-          <button class="btn btn-green" id="btn-ex-yes">Ответил верно</button>
-        </div>
-      `}
-    `;
-    el.querySelector('#btn-ex-cancel').onclick = () => { state.fcExam = null; render(); };
-    const rev = el.querySelector('#btn-ex-rev');
-    if (rev) rev.onclick = () => { ex.revealed = true; render(); };
-    const no = el.querySelector('#btn-ex-no');
-    if (no) no.onclick = () => {
-      ex.wrong.push(card);
-      record(card, 1);
-      haptic('error');
+        ${ex.revealed ? `<div class="fc-answer">${formatRich(card.a)}</div>
+          <div class="card-sub">${topic ? 'Теория · Билеты № ' + topic.tickets.join(', ') : 'Карточка фейсконтроля'}</div>`
+          : '<div class="card-sub">Ответь вслух, как преподавателю. Потом сверь формулировку и условия.</div>'}
+      </section>
+      ${ex.revealed ? `<div class="grid-2">
+        <button class="btn btn-secondary" id="btn-ex-no">Нужно повторить</button>
+        <button class="btn btn-primary" id="btn-ex-yes">Ответил верно</button>
+      </div>` : '<button class="btn btn-primary" id="btn-ex-rev">Сверить ответ</button>'}`;
+    el.querySelector('#btn-ex-cancel').onclick = goBack;
+    if (!ex.revealed) {
+      el.querySelector('#btn-ex-rev').onclick = () => { ex.revealed = true; redraw(); };
+      return;
+    }
+    function grade(ok) {
+      if (!ok) ex.wrong.push(card);
+      record(card,ok ? 3 : 1);
+      haptic(ok ? 'success' : 'light');
       ex.idx++;
       ex.revealed = false;
-      render();
-    };
-    const yes = el.querySelector('#btn-ex-yes');
-    if (yes) yes.onclick = () => {
-      ex.score++;
-      record(card, 3);
-      haptic('success');
-      ex.idx++;
-      ex.revealed = false;
-      render();
-    };
+      redraw();
+    }
+    el.querySelector('#btn-ex-no').onclick = () => grade(false);
+    el.querySelector('#btn-ex-yes').onclick = () => grade(true);
   }
+
 
   // ==================== 3. THEORY ====================
   function renderTheoryList(el) {
@@ -1144,7 +1192,7 @@
     });
   }
 
-  function renderTicketSim(el, num) {
+  function renderTicketSim(el, num, fresh = false) {
     const ticket = state.data.tickets.find((t) => t.num === num);
     if (!ticket) return goBack();
     const checks = {};
@@ -1153,6 +1201,7 @@
     const theoryObjs = ticket.theoryIds.map((id) => state.data.theory.find((x) => x.id === id)).filter(Boolean);
 
     el.innerHTML = `
+      ${fresh ? '<div class="card-sub">Этап 2 из 2 · Новая попытка</div>' : ''}
       <div class="card row-between">
         <div>
           <div class="card-title" style="margin:0;">Экзаменационный билет №${num}</div>
@@ -1235,10 +1284,15 @@
       const id = cb.dataset.simCheck;
       const isTheory = id.startsWith('t');
       const key = isTheory ? ticket.theoryIds[Number(id.slice(1))] : num + '-' + id.slice(1);
-      cb.checked = checks[id] = isTheory ? state.progress.theory[key] === 3 : !!state.progress.solvedTasks[key];
+      const saved = isTheory ? state.progress.theory[key] : state.progress.solvedTasks[key];
+      cb.checked = checks[id] = !fresh && (isTheory ? saved === 3 : !!saved);
       cb.onchange = () => {
         checks[id] = cb.checked;
-        if (isTheory) state.progress.theory[key] = cb.checked ? 3 : 2;
+        if (fresh && !cb.checked) {
+          const marks = isTheory ? state.progress.theory : state.progress.solvedTasks;
+          if (saved === undefined) delete marks[key];
+          else marks[key] = saved;
+        } else if (isTheory) state.progress.theory[key] = cb.checked ? 3 : 2;
         else state.progress.solvedTasks[key] = cb.checked;
         bumpActivity();
         haptic('light');
@@ -1274,8 +1328,8 @@
     });
 
     el.querySelector('#btn-another-ticket').onclick = () => {
-      const nextNum = Math.floor(Math.random() * 30) + 1;
-      state.viewStack[state.viewStack.length - 1] = { type: 'ticketSim', num: nextNum };
+      const nextNum = pick(state.data.tickets.filter(t=>t.num!==num)).num;
+      state.viewStack[state.viewStack.length - 1] = { type: 'ticketSim', num: nextNum, fresh };
       render();
       window.scrollTo({ top: 0, behavior: 'instant' });
     };
@@ -1407,7 +1461,6 @@
         clearTimers();
         state.tab = b.dataset.tab;
         state.viewStack = [];
-        state.fcExam = null;
         syncBackButton();
         haptic('light');
         render();
@@ -1420,7 +1473,7 @@
         fetch('data/theory.json').then((r) => r.json()),
         fetch('data/tickets.json').then((r) => r.json()),
         fetch('data/practice_types.json').then((r) => r.json()),
-        fetch('data/facecontrol.json?v=5').then((r) => r.json()),
+        fetch('data/facecontrol.json?v=6').then((r) => r.json()),
         fetch('data/cheatsheet.json').then((r) => r.json()),
       ]);
       state.data = { theory, tickets, practiceTypes, facecontrol, cheatsheet };

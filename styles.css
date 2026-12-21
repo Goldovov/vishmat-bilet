@@ -825,13 +825,13 @@ textarea.code-box {
 
 /* Mobile study layout */
 :root {
-  --bg:#f5f6f0; --surface-2:#edf1eb; --text:#182f2c; --text-muted:#536964;
-  --border:#dfe6df; --accent:#126553; --accent-soft:#daf1e5; --green:#147257;
-  --shadow:0 3px 8px #17372d05; --radius:20px; --radius-sm:14px;
+  --bg:#f6f6f8; --surface-2:#eeeff4; --text:#1c1d2a; --text-muted:#606477;
+  --border:#e3e4eb; --accent:#494bb9; --accent-soft:#ecedff; --green:#147257;
+  --shadow:0 3px 8px #26264c06; --radius:20px; --radius-sm:14px;
 }
 [data-theme="dark"] {
-  --bg:#101b1b; --surface:#1b2a29; --surface-2:#253936; --text:#f1f6ef;
-  --text-muted:#aec4bc; --border:#314744; --accent:#95e3bd; --accent-soft:#25483e;
+  --bg:#121318; --surface:#1d1e26; --surface-2:#272934; --text:#f5f5fa;
+  --text-muted:#b5b8c9; --border:#343642; --accent:#b5baff; --accent-soft:#323453;
   --green:#89dbac;
 }
 body {font-size:16px;line-height:1.55}
@@ -839,12 +839,12 @@ button,summary,select {cursor:pointer}
 button:focus-visible,summary:focus-visible {outline:3px solid #dea44b;outline-offset:2px}
 .topbar {background:var(--bg);border:0;padding-inline:18px}
 .topbar-left,.brand,.brand>div,.stack>*,.row>*,.grid-2>*,.grid-3>*,.row-between>* {min-width:0}
-.brand-logo {background:#154c42;color:#d4fa94;border-radius:13px;flex-shrink:0}
+.brand-logo {background:#4446ac;color:#ffffff;border-radius:13px;flex-shrink:0}
 .brand-title {font-size:16px}
 #btn-theme {font-size:22px}
 .main-content {padding:10px 18px calc(96px + var(--safe-bottom));gap:14px;min-width:0}
 .main-content>* {min-width:0;max-width:100%}
-.tabbar {padding-top:8px;box-shadow:0 -6px 24px #12372906}
+.tabbar {padding-top:8px;box-shadow:0 -6px 24px #24203808}
 .tab-btn.active {background:var(--accent-soft);border-radius:16px}
 .tab-ico {display:flex}
 .tab-lbl {font-size:11px}
@@ -860,12 +860,12 @@ h2 {font-size:20px}
 .chip {font-size:13px;min-height:36px}
 .deadline {display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--text-muted);gap:4px}
 .deadline strong {color:var(--accent);font-size:14px}
-.hero {position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(115deg,#103f39,#176354);color:white;padding:22px;border-radius:26px;margin-bottom:6px}
+.hero {position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(115deg,#25295a,#5153b6);color:white;padding:22px;border-radius:26px;margin-bottom:6px}
 .hero svg {position:absolute;right:-20px;top:0;width:46%;z-index:-1;mask-image:linear-gradient(90deg,transparent,#000 30%)}
-.eyebrow {color:#c9f498;font-size:12px;letter-spacing:.08em;font-weight:700;text-transform:uppercase}
+.eyebrow {color:#ffda92;font-size:12px;letter-spacing:.08em;font-weight:700;text-transform:uppercase}
 .hero h1 {font-size:clamp(24px,6vw,34px);margin:12px 0 8px;max-width:76%;overflow-wrap:anywhere;text-wrap:balance}
-.hero p {color:#e0f2e8;font-size:15px;line-height:1.4;max-width:68%;margin:0 0 20px}
-.hero .btn {background:#d0f899;color:#173d32;justify-content:space-between;padding-inline:18px}
+.hero p {color:#eeedff;font-size:15px;line-height:1.4;max-width:68%;margin:0 0 20px}
+.hero .btn {background:#ffffff;color:#333687;justify-content:space-between;padding-inline:18px}
 .hero .btn span {font-size:22px;line-height:1}
 .lines {padding:0 16px}
 .line {display:flex;align-items:center;gap:10px;justify-content:space-between;width:100%;background:var(--surface);padding:16px;border:0;border-radius:14px;text-align:left;font-size:15px;font-weight:600}
@@ -907,3 +907,9 @@ details:not([open]) summary {margin:0}
 .step-item[hidden] {display:none}
 .layer-box .layer-head:empty {display:none}
 @media(max-width:375px){.hero h1 {max-width:100%;font-size:22px;text-wrap:balance;overflow-wrap:normal}.hero svg {opacity:.5}}
+
+.exam-entry {display:flex;align-items:center;text-align:left;justify-content:space-between;gap:6px}
+.exam-entry b {display:block;font-size:17px}
+.exam-entry small {display:block;color:var(--text-muted);font-size:13px;margin-top:3px}
+.exam-entry svg {color:var(--accent);flex:none}
+.btn-green {background:var(--green)}
