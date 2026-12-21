@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#2563eb" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#12473f" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Вышмат — Тренажёр к экзамену (30 билетов)</title>
@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <div id="app">
@@ -32,7 +32,7 @@
       </div>
       <div class="topbar-right">
         <button id="btn-formulas" class="chip-btn" title="Шпаргалка формул">∑ Формулы</button>
-        <button id="btn-theme" class="icon-btn" title="Сменить тему">🌙</button>
+        <button id="btn-theme" class="icon-btn" title="Сменить тему">☾</button>
       </div>
     </header>
 
@@ -45,23 +45,23 @@
 
     <nav class="tabbar" id="tabbar">
       <button class="tab-btn active" data-tab="home">
-        <span class="tab-ico">🏠</span>
+        <span class="tab-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 10L12 3L21 10V21H15V14H9V21H3Z"/></svg></span>
         <span class="tab-lbl">Главная</span>
       </button>
       <button class="tab-btn" data-tab="facecontrol">
-        <span class="tab-ico">🚪</span>
-        <span class="tab-lbl">Фейсконтр.</span>
+        <span class="tab-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 2L21 6V12Q21 18 12 22Q3 18 3 12V6ZM8 12L11 15L16 9"/></svg></span>
+        <span class="tab-lbl">Фейсконтроль</span>
       </button>
       <button class="tab-btn" data-tab="theory">
-        <span class="tab-ico">📖</span>
+        <span class="tab-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg></span>
         <span class="tab-lbl">Теория</span>
       </button>
       <button class="tab-btn" data-tab="practice">
-        <span class="tab-ico">✏️</span>
+        <span class="tab-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 21L4 16L17 3L21 7L8 20ZM14 6L18 10"/></svg></span>
         <span class="tab-lbl">Практика</span>
       </button>
       <button class="tab-btn" data-tab="tickets">
-        <span class="tab-ico">🎫</span>
+        <span class="tab-ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 5H22V9A3 3 0 0 0 22 15V19H2V15A3 3 0 0 0 2 9ZM15 5V8M15 11V13M15 16V19"/></svg></span>
         <span class="tab-lbl">Билеты</span>
       </button>
     </nav>
@@ -81,6 +81,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

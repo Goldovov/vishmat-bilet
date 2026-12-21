@@ -1,15 +1,15 @@
-const CACHE_NAME = 'vyshmat-v4';
+const CACHE_NAME = 'vyshmat-v5';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
+  './styles.css?v=5',
+  './app.js?v=5',
   './manifest.json',
   './icon.svg',
   './data/theory.json',
   './data/tickets.json',
   './data/practice_types.json',
-  './data/facecontrol.json',
+  './data/facecontrol.json?v=5',
   './data/cheatsheet.json'
 ];
 
@@ -22,23 +22,37 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k.startsWith('vyshmat-') && k !== CACHE_NAME).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
-  e.respondWith(
-    caches.match(e.request).then((cached) => {
-      const networkFetch = fetch(e.request).then((res) => {
-        if (res && res.status === 200) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
+  const url = new URL(e.request.url);
+  if (url.origin === self.location.origin && !url.pathname.includes('/media/')) {
+    e.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      try {
+        const response = await fetch(e.request);
+        if (response.ok) {
+          await cache.put(e.request, response.clone()).catch(() => {});
+          return response;
         }
-        return res;
-      }).catch(() => cached);
-      return cached || networkFetch;
-    })
-  );
+        return (await cache.match(e.request)) || response;
+      } catch {
+        return (await cache.match(e.request)) ||
+          (e.request.mode === 'navigate' && await cache.match('./index.html')) || Response.error();
+      }
+    })());
+    return;
+  }
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(e.request);
+    if (cached) return cached;
+    const response = await fetch(e.request);
+    if (response.ok) await cache.put(e.request, response.clone()).catch(() => {});
+    return response;
+  })());
 });

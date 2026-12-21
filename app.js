@@ -4,15 +4,16 @@
   const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 
   const TOPICS = {
-    linalg: { name: 'Матрицы и СЛАУ', icon: '🔢' },
-    vectors: { name: 'Векторы и пространства', icon: '🧭' },
-    geom: { name: 'Аналит. геометрия', icon: '📐' },
+    linalg: { name: 'Матрицы и СЛАУ', icon: '' },
+    vectors: { name: 'Векторы и пространства', icon: '' },
+    geom: { name: 'Аналит. геометрия', icon: '' },
     limits: { name: 'Пределы и непрерывность', icon: '∞' },
-    deriv: { name: 'Производные и анализ', icon: '📈' },
+    deriv: { name: 'Производные и анализ', icon: '' },
   };
 
   const FC_CATS = {
-    notes: '🔴 Из конспекта',
+    core: 'Основы',
+    notes: 'Из конспекта',
     exam: '★ Пометки экзамена',
     deriv: 'Таблица производных',
     all: 'Все',
@@ -24,10 +25,10 @@
   };
 
   const PRACTICE_BLOCKS = [
-    { num: 1, title: 'Задание 1 · Матрицы и СЛАУ', icon: '🔢' },
-    { num: 2, title: 'Задание 2 · Аналит. геометрия', icon: '📐' },
+    { num: 1, title: 'Задание 1 · Матрицы и СЛАУ', icon: '' },
+    { num: 2, title: 'Задание 2 · Аналит. геометрия', icon: '' },
     { num: 3, title: 'Задание 3 · Пределы', icon: '∞' },
-    { num: 4, title: 'Задание 4 · Производные и Лопиталь', icon: '📈' },
+    { num: 4, title: 'Задание 4 · Производные и Лопиталь', icon: '' },
   ];
 
   // App state
@@ -35,7 +36,7 @@
     data: { theory: [], tickets: [], practiceTypes: [], facecontrol: [], cheatsheet: [] },
     tab: 'home',
     viewStack: [], // sub-views for back navigation
-    fcCat: 'notes',
+    fcCat: 'core',
     fcIndex: 0,
     fcRevealed: false,
     fcExam: null, // { cards, idx, score, wrong: [], revealed }
@@ -53,6 +54,7 @@
       mode: 5,
       theme: tg && tg.colorScheme ? tg.colorScheme : 'light',
       fc: {},
+      review: {},
       theory: {},
       practice: {},
       solvedTasks: {},
@@ -72,6 +74,13 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return defaultProgress();
       const parsed = JSON.parse(raw);
+      // Keep the last pre-lesson save on this device, even after the first new answer.
+      if (!Object.hasOwn(parsed, 'review')) {
+        const backupKey = STORAGE_KEY + '_before_lessons';
+        try {
+          if (localStorage.getItem(backupKey) === null) localStorage.setItem(backupKey, raw);
+        } catch { /* A full store must not prevent loading the existing save. */ }
+      }
       const p = { ...defaultProgress(), ...parsed };
       if (p.todayDate !== todayStr()) {
         p.todayDate = todayStr();
@@ -86,7 +95,9 @@
   function saveProgress() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.progress));
-    } catch {}
+    } catch {
+      showToast('Не удалось сохранить прогресс. Скопируй код переноса на главной.');
+    }
   }
 
   function bumpActivity() {
@@ -124,7 +135,7 @@
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', state.progress.theme);
     const btn = document.getElementById('btn-theme');
-    if (btn) btn.textContent = state.progress.theme === 'dark' ? '☀️' : '🌙';
+    if (btn) btn.textContent = state.progress.theme === 'dark' ? '☼' : '☾';
   }
 
   function initTelegram() {
@@ -139,7 +150,7 @@
   }
 
   function syncBackButton() {
-    const hasSub = state.viewStack.length > 0;
+    const hasSub = state.viewStack.length > 0 || !document.getElementById('modal').classList.contains('hidden');
     const btn = document.getElementById('btn-back');
     if (btn) btn.classList.toggle('hidden', !hasSub);
     try {
@@ -159,6 +170,7 @@
   }
 
   function goBack() {
+    if (!document.getElementById('modal').classList.contains('hidden')) return closeModal();
     clearTimers();
     if (state.viewStack.length > 0) {
       state.viewStack.pop();
@@ -175,8 +187,8 @@
 
   // Math & rich text rendering
   function escHtml(s) {
-    return String(s || '')
-      .replace(/&/g, '&amp;')
+    return String(s ?? '')
+      .replace(/&/g, '&amp;').replace(/"/g, '&quot;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
   }
@@ -248,19 +260,21 @@
     return { pct, level: pct >= 75 ? 'high' : pct >= 35 ? 'mid' : 'low' };
   }
 
-  function getCountdownText() {
-    const now = new Date();
-    // Target: next Monday 09:00 and Thursday 09:00 relative to exam week
-    const day = now.getDay(); // 0 Sun .. 6 Sat
-    const daysToMon = (8 - day) % 7;
-    const daysToThu = (11 - day) % 7;
-    const mon = new Date(now);
-    mon.setDate(now.getDate() + (daysToMon === 0 && now.getHours() >= 12 ? 7 : daysToMon));
-    mon.setHours(9, 0, 0, 0);
-    const diffMs = Math.max(0, mon - now);
-    const d = Math.floor(diffMs / 86400000);
-    const h = Math.floor((diffMs % 86400000) / 3600000);
-    return { monText: d > 0 ? `${d} д ${h} ч` : `${h} ч`, daysToThu };
+  const exam = Date.parse('2026-12-24T09:00:00+03:00');
+  function getCountdownText(now = Date.now()) {
+    if (now >= exam) return now < exam + 15*3600000 ? 'Экзамен сегодня' : 'Дата прошла';
+    const m = Math.ceil((exam - now)/60000);
+    if (m < 60) return m + ' мин';
+    if (m < 1440) return Math.floor(m/60) + ' ч ' + m%60 + ' мин';
+    return Math.floor(m/1440) + ' д ' + Math.floor(m/60)%24 + ' ч';
+  }
+
+  function updateClock() {
+    const clock = document.getElementById('countdown');
+    if (!clock) return;
+    clock.textContent = getCountdownText();
+    const count = state.data.facecontrol.filter(due).length;
+    if (count !== Number(document.getElementById('review')?.dataset.count || 0)) render();
   }
 
   // Modal helpers
@@ -269,17 +283,18 @@
     const body = document.getElementById('modal-body');
     body.innerHTML = html;
     document.getElementById('modal').classList.remove('hidden');
+    syncBackButton();
     renderMath(body);
   }
 
   function closeModal() {
     document.getElementById('modal').classList.add('hidden');
+    syncBackButton();
   }
 
   // Topbar update
   function updateTopbar() {
-    const modeNames = { 3: 'Режим на 3 (База)', 4: 'Режим на 4 (Уверенно)', 5: 'Режим на 5 (Максимум)' };
-    document.getElementById('topbar-sub').textContent = `30 билетов · ${modeNames[state.progress.mode]}`;
+    document.getElementById('topbar-sub').textContent = `30 билетов · На ${state.progress.mode}`;
   }
 
   // Main render dispatcher
@@ -292,7 +307,9 @@
 
     if (state.viewStack.length > 0) {
       const top = state.viewStack[state.viewStack.length - 1];
-      if (top.type === 'theoryDetail') renderTheoryDetail(main, top.id);
+      if (top.type === 'lesson') renderLesson(main, top);
+      else if (top.type === 'catalog') main.innerHTML = `<h1>Темы с нуля</h1><div class="card-sub">Короткие уроки по конспектам группы и материалам Никитоса</div><section class="card lines">${lessons().map(lessonButton).join('')}</section>`;
+      else if (top.type === 'theoryDetail') renderTheoryDetail(main, top.id);
       else if (top.type === 'practiceDetail') renderPracticeDetail(main, top.id);
       else if (top.type === 'ticketSim') renderTicketSim(main, top.num);
       else if (top.type === 'blitz5') renderBlitz5(main, top);
@@ -304,157 +321,137 @@
       else if (state.tab === 'practice') renderPracticeList(main);
       else if (state.tab === 'tickets') renderTicketsMap(main);
     }
+    main.querySelectorAll('[data-learn]').forEach(b=>b.onclick=()=>startLesson(state.data.facecontrol.find(c=>c.id===b.dataset.learn)));
+    const active = main.querySelector('.chips .active');
+    if (active) active.parentElement.scrollLeft = active.offsetLeft - active.parentElement.offsetLeft - 12;
     renderMath(main);
   }
 
   // ==================== 1. HOME ====================
+  const route = [31,45,33,27,46,47,48,49,50,51,52,53,55,54,3,16,19,26];
+  const theoryId = l => 'th-' + String(l.theory).padStart(2,'0');
+  const lessons = () => route.map(n => state.data.facecontrol.find(c => c.id === 'fc-' + String(n).padStart(2,'0')));
+  const due = c => (state.progress.review[c.id] ?? Infinity) <= Date.now();
+
+  function record(card, grade) {
+    const p = state.progress;
+    const repeated = p.fc[card.id] === 3 && due(card);
+    p.fc[card.id] = grade;
+    p.review[card.id] = Date.now() + (grade === 3 ? repeated ? 1440 : 360 : 10) * 60000;
+    bumpActivity();
+  }
+
+  function nextLesson() {
+    const cards = lessons();
+    return cards.find(due) || cards.find(c => !state.progress.review[c.id] && state.progress.fc[c.id] !== 3)
+      || cards.sort((a,b) => (state.progress.review[a.id] || 0) - (state.progress.review[b.id] || 0))[0];
+  }
+
+  function lessonButton(c) {
+    return `<button class="line" data-learn="${c.id}"><span>${c.lesson.title}</span>
+      <small>${due(c) ? 'Повторить' : state.progress.fc[c.id] === 3 ? '✓ Знаю' : 'Разобрать'} →</small></button>`;
+  }
+
   function renderHome(el) {
     const st = getStats();
-    const cd = getCountdownText();
-    const circ = 2 * Math.PI * 34;
-    const dashOffset = circ * (1 - st.overall / 100);
-    const mode = state.progress.mode;
-    const readyTickets = state.data.tickets.filter((t) => getTicketReadiness(t).level === 'high').length;
-
+    const next = nextLesson();
+    const reviews = state.data.facecontrol.filter(due);
+    const bars = [['facecontrol','Фейсконтроль',st.fcDone,st.fcTotal],['theory','Теория',st.thDone,st.thTotal],['practice','Практика',st.prDone,st.prTotal]];
     el.innerHTML = `
-      <div class="card countdown">
-        <div>
-          <div style="font-size:12px;opacity:.85;font-weight:600;">1-я попытка · Понедельник</div>
-          <div style="font-size:21px;font-weight:800;">До старта: ${cd.monText}</div>
-          <div class="card-sub">Сегодня повторено: ${state.progress.todayCount} · Готово билетов: ${readyTickets}/30</div>
-        </div>
-        <div style="font-size:32px;">🎯</div>
+      <div class="deadline"><span>Чт, 24 декабря · 09:00 МСК</span><strong id="countdown">${getCountdownText()}</strong></div>
+      <section class="hero">
+        <svg viewBox="0 0 180 180" aria-hidden="true">
+          <defs><pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse"><path d="M0 18V0H18" fill="none" stroke="#91ceba" opacity=".42"/></pattern></defs>
+          <rect width="180" height="180" fill="url(#grid)"/>
+          <path d="M0 126H180M72 0V180" stroke="#acdccc" opacity=".65"/>
+          <path d="M0 18Q72 234 144 18" fill="none" stroke="#cefa86" stroke-width="3"/>
+          <path d="M54 180L174 0" stroke="white" stroke-dasharray="5 4"/>
+          <circle cx="108" cy="99" r="6" fill="#cefa86" stroke="#12473f" stroke-width="2"/>
+        </svg>
+        <div class="eyebrow">${due(next) ? 'Повторение' : 'Короткий урок'} · 3 шага</div>
+        <h1>${next.lesson.title}</h1>
+        <p>Разбери пример, реши задачу и ответь вслух.</p>
+        <button class="btn" data-learn="${next.id}">${due(next) ? 'Повторить' : 'Начать урок'} <span>→</span></button>
+      </section>
+      ${reviews.length ? `<button class="line review" id="review" data-count="${reviews.length}">Пора повторить <b>${reviews.length} →</b></button>` : ''}
+      <div class="row-between"><h2>Темы с нуля</h2><button class="chip" id="catalog">Все ${route.length} →</button></div>
+      <section class="card lines">${lessons().filter(c=>c!==next).slice(0,3).map(lessonButton).join('')}</section>
+      <h2>Мой прогресс</h2>
+      <div class="card lines">${bars.map(([tab,name,n,total])=>`<button class="line" data-go="${tab}">${name}<progress max="${total}" value="${n}"></progress><small>${n} / ${total}</small></button>`).join('')}</div>
+      <div class="grid-2"><button class="btn btn-secondary" id="btn-blitz5">Блиц · 10 карт</button><button class="btn btn-secondary" id="btn-morning">Перед экзаменом</button></div>
+      <div class="card stack"><b>Цель на экзамене</b>
+        <div class="grid-3">${[3,4,5].map(m=>`<button class="chip ${state.progress.mode===m?'active':''}" data-set-mode="${m}">На ${m}</button>`).join('')}</div>
+        <div class="card-sub">Цель меняет глубину теории и набор типов задач в прогрессе.</div>
       </div>
+      <button class="btn btn-secondary" id="btn-sync">Перенести прогресс</button>`;
+    el.querySelector('#catalog').onclick = () => pushView({type:'catalog'});
+    el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>document.querySelector(`[data-tab="${b.dataset.go}"]`).click());
+    el.querySelector('#review')?.addEventListener('click',()=>pushView({type:'blitz5',cards:reviews,idx:0,score:0,revealed:false}));
+    el.querySelectorAll('[data-set-mode]').forEach(b=>b.onclick=()=>{
+      state.progress.mode = Number(b.dataset.setMode);
+      saveProgress();
+      render();
+    });
+    el.querySelector('#btn-blitz5').onclick = () => {
+      const cards = [...state.data.facecontrol].sort(()=>Math.random()-.5)
+        .sort((a,b)=>Number(due(b))-Number(due(a)) || (state.progress.fc[a.id]||0)-(state.progress.fc[b.id]||0)).slice(0,10);
+      pushView({type:'blitz5',cards,idx:0,score:0,revealed:false});
+    };
+    el.querySelector('#btn-morning').onclick = () => pushView({type:'morning'});
+    el.querySelector('#btn-sync').onclick = openSyncModal;
+  }
 
-      <div class="card stack">
-        <div class="row-between">
-          <div class="card-title" style="margin:0;">Твоя цель на экзамене</div>
-          <span class="badge badge-blue">Режим на ${mode}</span>
-        </div>
-        <div class="mode-switch">
-          <button class="mode-card ${mode === 3 ? 'active' : ''}" data-set-mode="3">
-            <div class="mode-grade">На 3</div>
-            <div class="mode-desc">Определения + базовые задачи</div>
-          </button>
-          <button class="mode-card ${mode === 4 ? 'active' : ''}" data-set-mode="4">
-            <div class="mode-grade">На 4</div>
-            <div class="mode-desc">+ Теоремы, свойства, примеры</div>
-          </button>
-          <button class="mode-card ${mode === 5 ? 'active' : ''}" data-set-mode="5">
-            <div class="mode-grade">На 5</div>
-            <div class="mode-desc">+ Доказательства по шагам</div>
-          </button>
-        </div>
-      </div>
-
-      <div class="card stack">
-        <div class="progress-hero">
-          <div class="ring-wrap">
-            <svg viewBox="0 0 84 84">
-              <circle class="ring-bg" cx="42" cy="42" r="34"></circle>
-              <circle class="ring-fg" cx="42" cy="42" r="34" stroke-dasharray="${circ}" stroke-dashoffset="${dashOffset}"></circle>
-            </svg>
-            <div class="ring-pct">${st.overall}%</div>
-          </div>
-          <div class="stack" style="flex:1;gap:8px;">
-            <div class="bar-row">
-              <div class="bar-head"><span>🚪 Фейсконтроль</span><span>${st.fcDone}/${st.fcTotal}</span></div>
-              <div class="bar-track"><div class="bar-fill" style="width:${Math.round(st.fcDone/st.fcTotal*100)}%;background:var(--green);"></div></div>
-            </div>
-            <div class="bar-row">
-              <div class="bar-head"><span>📖 Теория</span><span>${st.thDone}/${st.thTotal}</span></div>
-              <div class="bar-track"><div class="bar-fill" style="width:${Math.round(st.thDone/st.thTotal*100)}%;background:var(--accent);"></div></div>
-            </div>
-            <div class="bar-row">
-              <div class="bar-head"><span>✏️ Практика (типы)</span><span>${st.prDone}/${st.prTotal}</span></div>
-              <div class="bar-track"><div class="bar-fill" style="width:${Math.round(st.prDone/st.prTotal*100)}%;background:var(--purple);"></div></div>
-            </div>
-          </div>
-        </div>
-
-        <button class="btn btn-primary" id="btn-smart-next">
-          🚀 Что учить сейчас
-        </button>
-      </div>
-
-      <div class="grid-2">
-        <button class="card stack" style="text-align:left;cursor:pointer;" id="btn-blitz5">
-          <div style="font-size:22px;">⚡</div>
-          <div class="card-title" style="margin:0;font-size:14.5px;">Блиц на 5 минут</div>
-          <div class="card-sub">10 слабых карточек для очереди или транспорта</div>
-        </button>
-        <button class="card stack" style="text-align:left;cursor:pointer;" id="btn-morning">
-          <div style="font-size:22px;">🌅</div>
-          <div class="card-title" style="margin:0;font-size:14.5px;">Утро перед экзаменом</div>
-          <div class="card-sub">Только фейсконтроль и шпаргалки за 30 сек</div>
-        </button>
-      </div>
-
-      <div class="card row-between">
-        <div>
-          <div style="font-weight:600;font-size:14px;">Сохранить / перенести прогресс</div>
-          <div class="card-sub">Кодом-строкой на другой телефон</div>
-        </div>
-        <button class="btn btn-secondary btn-sm" id="btn-sync">Код</button>
-      </div>
-    `;
-
-    el.querySelectorAll('[data-set-mode]').forEach((b) => {
-      b.addEventListener('click', () => {
-        state.progress.mode = Number(b.dataset.setMode);
-        saveProgress();
-        haptic('light');
-        showToast(`Выбран режим «На ${state.progress.mode}»`);
-        render();
+  function renderLesson(el, v) {
+    const c = v.card, l = c.lesson;
+    const advance = step => { v.step = step; render(); window.scrollTo(0,0); };
+    const header = `<div class="row-between"><span class="badge badge-blue">${['1 · Разберись','2 · Проверь себя','3 · Вспомни','Итог'][v.step]}</span>
+      <progress max="3" value="${Math.min(3,v.step+1)}"></progress></div><h1>${l.title}</h1>`;
+    if (v.step === 0) {
+      el.innerHTML = header + `<section class="card study">${l.idea}</section><section class="card study example"><b>На примере</b>${l.example}</section>
+        <details class="card study"><summary>Как сказать на экзамене</summary>${formatRich(c.a)}</details>
+        <button class="btn btn-primary" id="try">Попробовать самому →</button>`;
+      el.querySelector('#try').onclick=()=>advance(1);
+    } else if (v.step === 1) {
+      const answered = v.pick !== undefined;
+      el.innerHTML = header + `<div class="card study">${l.test}</div>
+        ${v.order.map(i=>`<button class="btn option ${answered ? i===0?'correct':i===v.pick?'wrong':'':''}" data-answer="${i}" ${answered?'disabled':''}>${l.choices[i]} ${answered && i===0?'✓':''}</button>`).join('')}
+        ${answered ? `<section class="card study example"><b>${v.pick===0?'Верно':'Разберём ответ'}</b>${l.why}</section>
+        <button class="btn btn-primary" id="recall">Вспомнить определение →</button>` : ''}`;
+      el.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>{
+        v.pick=Number(b.dataset.answer);
+        if(v.pick!==0) record(c,1);
+        advance(1);
       });
-    });
+      el.querySelector('#recall')?.addEventListener('click',()=>advance(2));
+    } else if (v.step === 2) {
+      el.innerHTML = header + `<section class="card study"><b>${formatRich(c.q)}</b>Скажи своими словами. Какие условия важно назвать?</section>
+        ${v.open ? `<section class="card study">${formatRich(c.a)}</section>
+        <div class="grid-2"><button class="btn btn-secondary" data-grade="1">Пока сложно</button><button class="btn btn-primary" data-grade="3">Вспомнил</button></div>` :
+        `<details class="card study"><summary>Подсказка</summary>${l.idea}</details><button id="check" class="btn btn-primary">Сверить ответ</button>`}`;
+      el.querySelector('#check')?.addEventListener('click',()=>{v.open=true;advance(2)});
+      el.querySelector('details')?.addEventListener('toggle',()=>{v.hint=true});
+      el.querySelectorAll('[data-grade]').forEach(b=>b.onclick=()=>{
+        v.grade = v.pick===0 && !v.hint ? Number(b.dataset.grade) : 1;
+        record(c,v.grade);
+        v.interval = state.progress.review[c.id] - Date.now();
+        advance(3);
+      });
+    } else {
+      const next = nextLesson();
+      el.innerHTML = header + `<div class="card study example"><b>${v.grade===3?'Вспомнил без подсказки':'Урок пройден'}</b>
+        ${v.grade===3?'Закрепи ответ позже.':'После ошибки или подсказки полезно вспомнить ответ ещё раз.'}
+        Повторение появится на главной через ${v.interval < 3600000 ? '10 минут' : v.interval < 43200000 ? '6 часов' : 'сутки'}.</div>
+        <button class="btn btn-primary" id="next">Дальше · ${next.lesson.title} →</button>
+        ${l.practice?'<button class="btn btn-secondary" id="solve">Задачи из билетов</button>':''}
+        <button class="btn btn-secondary" id="read">Открыть теорию</button>`;
+      el.querySelector('#read').onclick=()=>pushView({type:'theoryDetail',id:theoryId(l)});
+      el.querySelector('#solve')?.addEventListener('click',()=>pushView({type:'practiceDetail',id:l.practice}));
+      el.querySelector('#next').onclick=()=>{ state.viewStack.pop(); startLesson(next); };
+    }
+  }
 
-    el.querySelector('#btn-smart-next').addEventListener('click', () => {
-      haptic('medium');
-      // Priority 1: facecontrol until 60%+
-      const fcRatio = st.fcDone / st.fcTotal;
-      if (fcRatio < 0.6) {
-        state.tab = 'facecontrol';
-        state.fcCat = 'notes';
-        state.fcIndex = 0;
-        state.fcRevealed = false;
-        render();
-        showToast('Сначала закроем фейсконтроль — без него не пустят!');
-        return;
-      }
-      // Priority 2: unlearned theory
-      const nextTh = state.data.theory.find((q) => (state.progress.theory[q.id] || 0) < 3);
-      if (nextTh) {
-        state.tab = 'theory';
-        pushView({ type: 'theoryDetail', id: nextTh.id });
-        return;
-      }
-      // Priority 3: unlearned practice
-      const nextPr = state.data.practiceTypes.find((p) => p.level <= state.progress.mode && (state.progress.practice[p.id] || 0) < 3);
-      if (nextPr) {
-        state.tab = 'practice';
-        pushView({ type: 'practiceDetail', id: nextPr.id });
-        return;
-      }
-      // Priority 4: random ticket simulation
-      const randNum = Math.floor(Math.random() * 30) + 1;
-      state.tab = 'tickets';
-      pushView({ type: 'ticketSim', num: randNum });
-    });
-
-    el.querySelector('#btn-blitz5').addEventListener('click', () => {
-      haptic('light');
-      const pool = [...state.data.facecontrol].sort((a, b) => (state.progress.fc[a.id] || 0) - (state.progress.fc[b.id] || 0));
-      const picked = pool.slice(0, 10).sort(() => Math.random() - 0.5);
-      pushView({ type: 'blitz5', cards: picked, idx: 0, score: 0, revealed: false });
-    });
-
-    el.querySelector('#btn-morning').addEventListener('click', () => {
-      haptic('light');
-      pushView({ type: 'morning' });
-    });
-
-    el.querySelector('#btn-sync').addEventListener('click', openSyncModal);
+  function startLesson(card) {
+    pushView({type:'lesson',card,step:0,order:[0,1,2].sort(()=>Math.random()-.5)});
   }
 
   function openSyncModal() {
@@ -462,7 +459,7 @@
     openModal('Перенос прогресса', `
       <div class="card-sub">Скопируй этот код, чтобы перенести прогресс на другой телефон или браузер:</div>
       <textarea class="code-box" id="sync-export" readonly>${code}</textarea>
-      <button class="btn btn-primary" id="btn-copy-code">📋 Скопировать код</button>
+      <button class="btn btn-primary" id="btn-copy-code">Скопировать код</button>
       <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;" />
       <div class="card-sub">Или вставь код с другого устройства:</div>
       <textarea class="code-box" id="sync-import" placeholder="Вставь код сюда…"></textarea>
@@ -476,7 +473,8 @@
       try {
         const txt = document.getElementById('sync-import').value.trim();
         const obj = JSON.parse(decodeURIComponent(escape(atob(txt))));
-        state.progress = { ...defaultProgress(), ...obj };
+        if (![3,4,5].includes(obj.mode) || !['fc','practice','theory','solvedTasks'].every(k=>obj[k] && typeof obj[k]==='object')) throw Error();
+        state.progress = { ...defaultProgress(), ...obj, review: obj.review || {} };
         saveProgress();
         applyTheme();
         closeModal();
@@ -491,6 +489,7 @@
   // ==================== 2. FACECONTROL ====================
   function getFilteredFC() {
     const all = state.data.facecontrol;
+    if (state.fcCat === 'core') return lessons();
     if (state.fcCat === 'notes') return all.filter((c) => c.fromNotes);
     if (state.fcCat === 'exam') return all.filter((c) => !!c.examMark);
     if (state.fcCat === 'all') return all;
@@ -508,14 +507,9 @@
     const doneCount = list.filter((c) => state.progress.fc[c.id] === 3).length;
 
     el.innerHTML = `
-      <div class="card row-between" style="background:var(--amber-soft);border-color:rgba(217,119,6,.3);">
-        <div>
-          <div style="font-weight:700;font-size:14.5px;">🚪 Вход в аудиторию (Экзамен)</div>
-          <div class="card-sub">5 случайных вопросов подряд. Нужно 5 из 5!</div>
-        </div>
-        <button class="btn btn-amber btn-sm" id="btn-start-fc-exam">Сдать</button>
-      </div>
-
+      <div class="row-between"><h2>Фейсконтроль</h2><button class="chip" id="btn-start-fc-exam">Экзамен · 5 вопросов</button></div>
+      <select class="search-input" id="fc-find" aria-label="Перейти к вопросу"><option value="">Найти вопрос среди всех карточек</option>
+      ${state.data.facecontrol.map(c=>`<option value="${c.id}">${escHtml(c.lesson?.title || c.q)}</option>`).join('')}</select>
       <div class="chips" id="fc-cats">
         ${Object.entries(FC_CATS).map(([k, v]) => `
           <button class="chip ${state.fcCat === k ? 'active' : ''}" data-cat="${k}">${v}</button>
@@ -532,7 +526,7 @@
         <div class="row-between">
           <div class="row" style="gap:6px;flex-wrap:wrap;">
             ${card.examMark ? `<span class="badge badge-red">★ ${escHtml(card.examMark)}</span>` : ''}
-            ${card.fromNotes ? `<span class="badge badge-blue">🔴 Конспект${card.photo ? ' · ' + escHtml(card.photo) : ''}</span>` : `<span class="badge">${FC_CATS[card.cat] || 'Доп.'}</span>`}
+            ${card.fromNotes ? `<span class="badge badge-blue">Конспект${card.photo ? ' · ' + escHtml(card.photo) : ''}</span>` : `<span class="badge">${FC_CATS[card.cat] || 'Доп.'}</span>`}
           </div>
           <span class="dot dot-${state.progress.fc[card.id] || 0}"></span>
         </div>
@@ -544,22 +538,30 @@
         `}
       </div>
 
+      ${card.lesson?`<button class="btn btn-secondary" data-learn="${card.id}">Разобрать на примере →</button>`:''}
       ${!state.fcRevealed ? `
-        <button class="btn btn-primary" id="btn-fc-reveal">👁️ Показать ответ</button>
+        <button class="btn btn-primary" id="btn-fc-reveal">Показать ответ</button>
       ` : `
         <div class="grid-2">
-          <button class="btn btn-soft-red" id="btn-fc-no">❌ Не знал</button>
-          <button class="btn btn-green" id="btn-fc-yes">✅ Знал</button>
+          <button class="btn btn-soft-red" id="btn-fc-no">Не знал</button>
+          <button class="btn btn-green" id="btn-fc-yes">Знал</button>
         </div>
       `}
       <div class="row-between">
         <button class="btn btn-secondary btn-sm" id="btn-fc-prev">← Пред.</button>
-        <button class="btn btn-secondary btn-sm" id="btn-fc-shuffle">🔀 Перемешать</button>
+        <button class="btn btn-secondary btn-sm" id="btn-fc-shuffle">Случайная</button>
         <button class="btn btn-secondary btn-sm" id="btn-fc-next">След. →</button>
       </div>
       ` : '<div class="card">Нет карточек в этой категории.</div>'}
     `;
 
+    el.querySelector('#fc-find').onchange = e => {
+      if (!e.target.value) return;
+      state.fcCat = 'all';
+      state.fcIndex = state.data.facecontrol.findIndex(c=>c.id===e.target.value);
+      state.fcRevealed = false;
+      render();
+    };
     el.querySelector('#btn-start-fc-exam').onclick = () => {
       haptic('medium');
       const shuffled = [...state.data.facecontrol].sort(() => Math.random() - 0.5).slice(0, 5);
@@ -581,8 +583,7 @@
       if (rev) rev.onclick = () => { state.fcRevealed = true; haptic('light'); render(); };
       const no = el.querySelector('#btn-fc-no');
       if (no) no.onclick = () => {
-        state.progress.fc[card.id] = 1;
-        bumpActivity();
+        record(card, 1);
         haptic('warning');
         state.fcIndex = (state.fcIndex + 1) % list.length;
         state.fcRevealed = false;
@@ -590,8 +591,7 @@
       };
       const yes = el.querySelector('#btn-fc-yes');
       if (yes) yes.onclick = () => {
-        state.progress.fc[card.id] = 3;
-        bumpActivity();
+        record(card, 3);
         haptic('success');
         state.fcIndex = (state.fcIndex + 1) % list.length;
         state.fcRevealed = false;
@@ -608,10 +608,9 @@
         render();
       };
       el.querySelector('#btn-fc-shuffle').onclick = () => {
-        state.data.facecontrol.sort(() => Math.random() - 0.5);
-        state.fcIndex = 0;
+        state.fcIndex = (state.fcIndex + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
         state.fcRevealed = false;
-        showToast('Карточки перемешаны');
+        showToast('Случайная карточка');
         render();
       };
     }
@@ -623,10 +622,9 @@
       const passed = ex.score === ex.cards.length;
       el.innerHTML = `
         <div class="card stack" style="text-align:center;padding:24px 16px;">
-          <div style="font-size:48px;">${passed ? '🎉' : '😅'}</div>
-          <div class="card-title" style="font-size:20px;">${passed ? 'Фейсконтроль пройден!' : 'Отправили доучивать!'}</div>
+          <div class="card-title" style="font-size:20px;">${passed ? 'Фейсконтроль пройден!' : 'Есть что повторить'}</div>
           <div class="card-sub" style="font-size:15px;">Результат: <strong>${ex.score} из ${ex.cards.length}</strong></div>
-          <div class="card-sub">${passed ? 'Тебя пустили в аудиторию и выдали билет!' : 'Нужно ответить на все 5 без ошибок. Разбери промахи ниже:'}</div>
+          <div class="card-sub">${passed ? 'Все пять ответов верны. Можно переходить к билетам.' : 'Ниже ответы на сложные вопросы. Через 10 минут они появятся на главной.'}</div>
           <div class="grid-2" style="margin-top:8px;">
             <button class="btn btn-secondary" id="btn-ex-exit">К карточкам</button>
             <button class="btn btn-primary" id="btn-ex-retry">Ещё раз</button>
@@ -634,8 +632,9 @@
         </div>
         ${ex.wrong.map((c) => `
           <div class="card stack">
-            <div style="font-weight:700;color:var(--red);">❌ ${formatRich(c.q)}</div>
+            <div style="font-weight:700;color:var(--red);">${formatRich(c.q)}</div>
             <div>${formatRich(c.a)}</div>
+            ${c.lesson ? lessonButton(c) : ''}
           </div>
         `).join('')}
       `;
@@ -651,7 +650,7 @@
     const card = ex.cards[ex.idx];
     el.innerHTML = `
       <div class="row-between">
-        <span class="badge badge-amber">🚪 Вход в аудиторию · Вопрос ${ex.idx + 1}/5</span>
+        <span class="badge badge-amber">Вход в аудиторию · Вопрос ${ex.idx + 1}/5</span>
         <button class="btn btn-secondary btn-sm" id="btn-ex-cancel">Выйти</button>
       </div>
       <div class="card flashcard">
@@ -662,8 +661,8 @@
         <button class="btn btn-primary" id="btn-ex-rev">Показать правильный ответ</button>
       ` : `
         <div class="grid-2">
-          <button class="btn btn-red" id="btn-ex-no">❌ Ошибся</button>
-          <button class="btn btn-green" id="btn-ex-yes">✅ Ответил верно</button>
+          <button class="btn btn-red" id="btn-ex-no">Ошибся</button>
+          <button class="btn btn-green" id="btn-ex-yes">Ответил верно</button>
         </div>
       `}
     `;
@@ -673,8 +672,7 @@
     const no = el.querySelector('#btn-ex-no');
     if (no) no.onclick = () => {
       ex.wrong.push(card);
-      state.progress.fc[card.id] = 1;
-      bumpActivity();
+      record(card, 1);
       haptic('error');
       ex.idx++;
       ex.revealed = false;
@@ -683,8 +681,7 @@
     const yes = el.querySelector('#btn-ex-yes');
     if (yes) yes.onclick = () => {
       ex.score++;
-      state.progress.fc[card.id] = 3;
-      bumpActivity();
+      record(card, 3);
       haptic('success');
       ex.idx++;
       ex.revealed = false;
@@ -703,7 +700,7 @@
     });
 
     el.innerHTML = `
-      <input class="search-input" id="th-search" placeholder="🔍 Поиск по 55 вопросам теории…" value="${escHtml(state.theorySearch)}" />
+      <input class="search-input" id="th-search" placeholder="Поиск по 55 вопросам теории…" value="${escHtml(state.theorySearch)}" />
       <div class="chips">
         <button class="chip ${state.theoryFilter === 'all' ? 'active' : ''}" data-tf="all">Все (${state.data.theory.length})</button>
         ${Object.entries(TOPICS).map(([k, t]) => `
@@ -717,7 +714,7 @@
       <div class="stack">
         ${list.map((item) => {
           const st = state.progress.theory[item.id] || 0;
-          const tInfo = TOPICS[item.topic] || { icon: '📘', name: '' };
+          const tInfo = TOPICS[item.topic] || { icon: '', name: '' };
           const numIdx = state.data.theory.findIndex((x) => x.id === item.id) + 1;
           return `
             <div class="list-item" data-open-th="${item.id}">
@@ -763,22 +760,23 @@
       <div class="card stack">
         <div class="row-between" style="flex-wrap:wrap;">
           <span class="badge badge-blue">Вопрос ${idx + 1} из ${state.data.theory.length} · В билете № ${item.tickets.join(', ')}</span>
-          <button class="btn btn-secondary btn-sm" id="btn-speak">🎙️ Расскажи вслух</button>
+          <button class="btn btn-secondary btn-sm" id="btn-speak">Расскажи вслух</button>
         </div>
         <div class="card-title" style="font-size:17px;margin:0;">${escHtml(item.title)}</div>
         <div class="row" style="flex-wrap:wrap;gap:6px;">
-          ${item.tickets.map((bn) => `<button class="btn btn-secondary btn-sm" data-jump-ticket="${bn}">🎫 Весь билет №${bn}</button>`).join('')}
+          ${item.tickets.map((bn) => `<button class="btn btn-secondary btn-sm" data-jump-ticket="${bn}">Весь билет №${bn}</button>`).join('')}
         </div>
         <div id="speak-box" class="hidden card" style="background:var(--surface-2);text-align:center;">
-          <div class="card-sub">Ответ скрыт. Расскажи вопрос вслух!</div>
+          <div class="card-sub">Дай определение, назови условия и приведи пример.</div>
           <div style="font-size:28px;font-weight:800;margin:6px 0;" id="speak-clock">02:00</div>
           <button class="btn btn-primary btn-sm" id="btn-speak-stop">Показать ответ и свериться</button>
         </div>
       </div>
 
       <div id="th-answer-area" class="stack">
+        ${lessons().filter(c=>theoryId(c.lesson)===id).map(lessonButton).join('')}
         <div class="layer-box layer-quick">
-          <div class="layer-head"><span>⚡ Шпаргалка за 30 секунд</span></div>
+          <div class="layer-head"><span>Главное для ответа</span></div>
           <div class="para">${formatRich(item.quick)}</div>
         </div>
 
@@ -827,12 +825,24 @@
           <button class="btn ${status === 3 ? 'btn-green' : 'btn-soft-green'}" data-rate="3">Знаю!</button>
         </div>
         <div class="row-between">
-          ${prevItem ? `<button class="btn btn-secondary btn-sm" id="btn-th-prev">← Пред.</button>` : `<button class="btn btn-secondary btn-sm" id="btn-report">⚠️ Ошибка</button>`}
-          ${prevItem ? `<button class="btn btn-secondary btn-sm" id="btn-report">⚠️ Ошибка</button>` : ''}
+          ${prevItem ? `<button class="btn btn-secondary btn-sm" id="btn-th-prev">← Пред.</button>` : `<button class="btn btn-secondary btn-sm" id="btn-report">Ошибка</button>`}
+          ${prevItem ? `<button class="btn btn-secondary btn-sm" id="btn-report">Ошибка</button>` : ''}
           ${nextItem ? `<button class="btn btn-primary btn-sm" id="btn-th-next">Следующий →</button>` : ''}
         </div>
       </div>
     `;
+
+    // Keep the short answer visible while the longer sections open independently.
+    el.querySelectorAll('#th-answer-area > .layer-box:not(.layer-quick):not(.hidden)').forEach((box,i) => {
+      const section = document.createElement('details');
+      section.className = box.className;
+      section.open = i === 0;
+      const title = document.createElement('summary');
+      title.textContent = box.querySelector('.layer-head span').textContent.replace('● ', '');
+      box.querySelector('.layer-head span').remove();
+      section.append(title, ...box.childNodes);
+      box.replaceWith(section);
+    });
 
     // Speak aloud mode
     el.querySelector('#btn-speak').onclick = () => {
@@ -935,7 +945,7 @@
 
     el.innerHTML = `
       <div class="card">
-        <div class="card-title" style="margin:0 0 4px;">Учим по типам, а не 120 задач вразброс</div>
+        <div class="card-title" style="margin:0 0 4px;">Практика по типам задач</div>
         <div class="card-sub">Всего 23 типа закрывают все 120 задач из 30 билетов. Внутри каждого типа — алгоритм, ошибки и реальные задачи с решениями.</div>
       </div>
 
@@ -1001,17 +1011,18 @@
         </div>
         <div class="card-title" style="font-size:17px;margin:0;">${formatRich(pt.title)}</div>
         <div class="card-sub"><strong>Как узнать:</strong> ${formatRich(pt.recognize)}</div>
+        ${lessons().filter(c=>c.lesson.practice===typeId).map(lessonButton).join('')}
         <div class="formula-box">${formatRich(pt.formula)}</div>
       </div>
 
       <div class="card stack">
-        <div class="card-title" style="margin:0;">📝 Алгоритм решения</div>
+        <div class="card-title" style="margin:0;">Алгоритм решения</div><div class="card-sub">Попробуй назвать следующий шаг до того, как откроешь его.</div>
         ${pt.algorithm.map((step, i) => `
           <div class="step-item"><strong>${i + 1}.</strong> ${formatRich(step)}</div>
         `).join('')}
         ${pt.mistakes.length ? `
           <div class="mistake-box">
-            <strong>⚠️ Типичные ошибки:</strong><br/>
+            <strong>Типичные ошибки:</strong><br/>
             ${pt.mistakes.map((m) => `• ${formatRich(m)}`).join('<br/>')}
           </div>
         ` : ''}
@@ -1026,7 +1037,7 @@
         </div>
       </div>
 
-      <div class="card-title" style="padding:4px 2px 0;">💪 Задачи из билетов (${tasks.length})</div>
+      <div class="card-title" style="padding:4px 2px 0;">Задачи из билетов (${tasks.length})</div>
       <div class="stack">
         ${tasks.map((tk) => {
           const key = `${tk.ticketNum}-${tk.num}`;
@@ -1038,7 +1049,7 @@
                 ${solved ? '<span class="badge badge-green">✓ Решено</span>' : ''}
               </div>
               <div class="math-block" style="font-weight:600;">${formatRich(tk.prompt)}</div>
-              <button class="btn btn-secondary btn-sm" data-toggle-sol="${key}">👁️ Показать решение</button>
+              <button class="btn btn-secondary btn-sm" data-toggle-sol="${key}">Показать решение</button>
               <div id="sol-${key}" class="hidden stack" style="border-top:1px dashed var(--border);padding-top:10px;">
                 <div class="math-block">${formatRich(tk.solution)}</div>
                 <button class="btn ${solved ? 'btn-green' : 'btn-soft-green'} btn-sm" data-mark-solved="${key}">
@@ -1051,6 +1062,19 @@
       </div>
     `;
 
+    const steps = [...el.querySelectorAll('.step-item')];
+    if (steps.length > 1) {
+      const next = document.createElement('button');
+      next.className = 'btn btn-secondary';
+      let shown = 1;
+      const reveal = () => {
+        steps.forEach((step,i) => step.hidden = i >= shown);
+        next.textContent = shown === steps.length ? 'Начать заново' : `Сверить шаг ${shown+1} из ${steps.length}`;
+      };
+      next.onclick = () => { shown = shown % steps.length + 1; reveal(); };
+      steps.at(-1).after(next);
+      reveal();
+    }
     el.querySelectorAll('[data-pr-rate]').forEach((b) => {
       b.onclick = () => {
         state.progress.practice[pt.id] = Number(b.dataset.prRate);
@@ -1064,7 +1088,7 @@
       b.onclick = () => {
         const box = document.getElementById(`sol-${b.dataset.toggleSol}`);
         const hidden = box.classList.toggle('hidden');
-        b.textContent = hidden ? '👁️ Показать решение' : 'Скрыть решение';
+        b.textContent = hidden ? 'Показать решение' : 'Скрыть решение';
         if (!hidden) renderMath(box);
       };
     });
@@ -1090,10 +1114,10 @@
         <div class="row-between">
           <div>
             <div class="card-title" style="margin:0;">Карта 30 билетов</div>
-            <div class="card-sub">🟢 Готов: ${readyHigh} · 🟡 Частично: ${readyMid} · ⚪ Осталось: ${30 - readyHigh - readyMid}</div>
+            <div class="card-sub">Готов: ${readyHigh} · Частично: ${readyMid} · ⚪ Осталось: ${30 - readyHigh - readyMid}</div>
           </div>
         </div>
-        <button class="btn btn-primary" id="btn-rand-ticket">🎲 Вытянуть случайный билет</button>
+        <button class="btn btn-primary" id="btn-rand-ticket">Вытянуть случайный билет</button>
       </div>
 
       <div class="ticket-grid">
@@ -1123,7 +1147,7 @@
   function renderTicketSim(el, num) {
     const ticket = state.data.tickets.find((t) => t.num === num);
     if (!ticket) return goBack();
-    const checks = { t0: false, t1: false, p1: false, p2: false, p3: false, p4: false };
+    const checks = {};
     let elapsed = 0;
 
     const theoryObjs = ticket.theoryIds.map((id) => state.data.theory.find((x) => x.id === id)).filter(Boolean);
@@ -1131,13 +1155,13 @@
     el.innerHTML = `
       <div class="card row-between">
         <div>
-          <div class="card-title" style="margin:0;">🎫 Экзаменационный билет №${num}</div>
+          <div class="card-title" style="margin:0;">Экзаменационный билет №${num}</div>
           <div class="card-sub">2 теории + 4 практики · Отмечай, что решил</div>
         </div>
         <div class="timer-pill" id="ticket-clock">00:00</div>
       </div>
 
-      <div class="card-title" style="padding:2px 2px 0;">📖 Теория</div>
+      <div class="card-title" style="padding:2px 2px 0;">Теория</div>
       ${theoryObjs.map((q, idx) => `
         <div class="card stack">
           <div class="row-between">
@@ -1147,7 +1171,7 @@
             </label>
           </div>
           <div style="font-weight:700;">${escHtml(q.title)}</div>
-          <button class="btn btn-secondary btn-sm" data-sim-th="${idx}">👁️ Показать ответ</button>
+          <button class="btn btn-secondary btn-sm" data-sim-th="${idx}">Показать ответ</button>
           <div id="sim-th-${idx}" class="hidden stack" style="border-top:1px dashed var(--border);padding-top:10px;">
             <div class="layer-box layer-quick"><strong>За 30 сек:</strong> ${formatRich(q.quick)}</div>
             ${q.full.map((p) => `<p class="para">${formatRich(p)}</p>`).join('')}
@@ -1155,7 +1179,7 @@
         </div>
       `).join('')}
 
-      <div class="card-title" style="padding:4px 2px 0;">✏️ Практика</div>
+      <div class="card-title" style="padding:4px 2px 0;">Практика</div>
       ${ticket.tasks.map((tk) => {
         const pt = state.data.practiceTypes.find((p) => p.id === tk.typeId);
         return `
@@ -1168,8 +1192,8 @@
             </div>
             <div class="math-block" style="font-weight:600;">${formatRich(tk.prompt)}</div>
             <div class="row" style="flex-wrap:wrap;">
-              ${pt ? `<button class="btn btn-secondary btn-sm" data-sim-hint="${tk.num}">💡 Алгоритм</button>` : ''}
-              <button class="btn btn-secondary btn-sm" data-sim-sol="${tk.num}">👁️ Решение</button>
+              ${pt ? `<button class="btn btn-secondary btn-sm" data-sim-hint="${tk.num}">Алгоритм</button>` : ''}
+              <button class="btn btn-secondary btn-sm" data-sim-sol="${tk.num}">Решение</button>
             </div>
             ${pt ? `
               <div id="sim-hint-${tk.num}" class="hidden formula-box">
@@ -1185,9 +1209,9 @@
       }).join('')}
 
       <div class="card stack" id="sim-grade-box" style="text-align:center;">
-        <div class="card-sub">Прогноз оценки за билет №${num}</div>
+        <div class="card-sub">Самопроверка по билету №${num}</div>
         <div style="font-size:28px;font-weight:800;" id="sim-grade">Отметь выполненные пункты</div>
-        <button class="btn btn-primary" id="btn-another-ticket">🎲 Другой случайный билет</button>
+        <button class="btn btn-primary" id="btn-another-ticket">Другой случайный билет</button>
       </div>
     `;
 
@@ -1204,27 +1228,30 @@
       const thOk = (checks.t0 ? 1 : 0) + (checks.t1 ? 1 : 0);
       const prOk = (checks.p1 ? 1 : 0) + (checks.p2 ? 1 : 0) + (checks.p3 ? 1 : 0) + (checks.p4 ? 1 : 0);
       const total = thOk + prOk;
-      let grade = '2 — нужно доучить';
-      if (total === 6) grade = '5 (Отлично!) 🔥';
-      else if (total === 5) grade = '4–5 (Очень близко к 5!)';
-      else if (total === 4) grade = '4 (Хорошо) 👍';
-      else if (total === 3) grade = '3 (Удовлетворительно)';
-      document.getElementById('sim-grade').textContent = `${total}/6 → ${grade}`;
+      document.getElementById('sim-grade').textContent = `${total} из 6 выполнено`;
     }
 
     el.querySelectorAll('[data-sim-check]').forEach((cb) => {
+      const id = cb.dataset.simCheck;
+      const isTheory = id.startsWith('t');
+      const key = isTheory ? ticket.theoryIds[Number(id.slice(1))] : num + '-' + id.slice(1);
+      cb.checked = checks[id] = isTheory ? state.progress.theory[key] === 3 : !!state.progress.solvedTasks[key];
       cb.onchange = () => {
-        checks[cb.dataset.simCheck] = cb.checked;
+        checks[id] = cb.checked;
+        if (isTheory) state.progress.theory[key] = cb.checked ? 3 : 2;
+        else state.progress.solvedTasks[key] = cb.checked;
+        bumpActivity();
         haptic('light');
         updateGrade();
       };
     });
 
+    updateGrade();
     el.querySelectorAll('[data-sim-th]').forEach((b) => {
       b.onclick = () => {
         const box = document.getElementById(`sim-th-${b.dataset.simTh}`);
         const h = box.classList.toggle('hidden');
-        b.textContent = h ? '👁️ Показать ответ' : 'Скрыть ответ';
+        b.textContent = h ? 'Показать ответ' : 'Скрыть ответ';
         if (!h) renderMath(box);
       };
     });
@@ -1241,7 +1268,7 @@
       b.onclick = () => {
         const box = document.getElementById(`sim-sol-${b.dataset.simSol}`);
         const h = box.classList.toggle('hidden');
-        b.textContent = h ? '👁️ Решение' : 'Скрыть решение';
+        b.textContent = h ? 'Решение' : 'Скрыть решение';
         if (!h) renderMath(box);
       };
     });
@@ -1259,8 +1286,7 @@
     if (view.idx >= view.cards.length) {
       el.innerHTML = `
         <div class="card stack" style="text-align:center;padding:24px 16px;">
-          <div style="font-size:44px;">⚡</div>
-          <div class="card-title" style="font-size:20px;">5-минутка завершена!</div>
+          <div class="card-title" style="font-size:20px;">Повторение завершено</div>
           <div class="card-sub">Знал: <strong>${view.score} из ${view.cards.length}</strong></div>
           <button class="btn btn-primary" id="btn-b5-done">На главную</button>
         </div>
@@ -1271,7 +1297,7 @@
     const card = view.cards[view.idx];
     el.innerHTML = `
       <div class="row-between">
-        <span class="badge badge-blue">⚡ Блиц 5 минут · ${view.idx + 1}/${view.cards.length}</span>
+        <span class="badge badge-blue">Повторение · ${view.idx + 1}/${view.cards.length}</span>
         <span class="badge badge-green">Знал: ${view.score}</span>
       </div>
       <div class="card flashcard">
@@ -1282,23 +1308,23 @@
         <button class="btn btn-primary" id="b5-rev">Показать ответ</button>
       ` : `
         <div class="grid-2">
-          <button class="btn btn-soft-red" id="b5-no">❌ Не знал</button>
-          <button class="btn btn-green" id="b5-yes">✅ Знал</button>
+          <button class="btn btn-soft-red" id="b5-no">Не знал</button>
+          <button class="btn btn-green" id="b5-yes">Знал</button>
         </div>
       `}
     `;
     const rev = el.querySelector('#b5-rev');
     if (rev) rev.onclick = () => { view.revealed = true; render(); };
     const no = el.querySelector('#b5-no');
-    if (no) no.onclick = () => { state.progress.fc[card.id] = 1; bumpActivity(); view.idx++; view.revealed = false; render(); };
+    if (no) no.onclick = () => { record(card, 1); view.idx++; view.revealed = false; render(); };
     const yes = el.querySelector('#b5-yes');
-    if (yes) yes.onclick = () => { state.progress.fc[card.id] = 3; bumpActivity(); view.score++; view.idx++; view.revealed = false; render(); };
+    if (yes) yes.onclick = () => { record(card, 3); view.score++; view.idx++; view.revealed = false; render(); };
   }
 
   function renderMorningMode(el) {
     el.innerHTML = `
       <div class="card" style="background:var(--accent-soft);border-color:rgba(37,99,235,.25);">
-        <div class="card-title" style="margin:0 0 4px;">🌅 Режим «Утро перед экзаменом»</div>
+        <div class="card-title" style="margin:0 0 4px;">Режим «Утро перед экзаменом»</div>
         <div class="card-sub">Только самые главные выжимки за 30 секунд по всем 55 вопросам теории — без воды. Пробеги глазами перед аудиторией!</div>
       </div>
       <div class="stack">
@@ -1338,7 +1364,7 @@
     };
 
     openModal('∑ Шпаргалка формул', `
-      <input class="search-input" id="cs-search" placeholder="🔍 Найти формулу (например: синус, Лопиталь, Крамер)…" />
+      <input class="search-input" id="cs-search" placeholder="Найти формулу (например: синус, Лопиталь, Крамер)…" />
       <div id="cs-list" class="stack">${renderList()}</div>
     `);
 
@@ -1353,6 +1379,10 @@
   // ==================== BOOTSTRAP ====================
   async function init() {
     initTelegram();
+    setInterval(updateClock, 30000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.tab === 'home' && !state.viewStack.length && state.data.facecontrol.length) render();
+    });
     applyTheme();
 
     // Register SW for offline
@@ -1390,16 +1420,17 @@
         fetch('data/theory.json').then((r) => r.json()),
         fetch('data/tickets.json').then((r) => r.json()),
         fetch('data/practice_types.json').then((r) => r.json()),
-        fetch('data/facecontrol.json').then((r) => r.json()),
+        fetch('data/facecontrol.json?v=5').then((r) => r.json()),
         fetch('data/cheatsheet.json').then((r) => r.json()),
       ]);
       state.data = { theory, tickets, practiceTypes, facecontrol, cheatsheet };
+      updateClock();
       render();
     } catch (err) {
       document.getElementById('main-content').innerHTML = `
         <div class="card">
           <div class="card-title">Ошибка загрузки данных</div>
-          <div class="card-sub">Откройте сайт через локальный сервер или деплой (Vercel / GitHub Pages). Детали: ${escHtml(err.message)}</div>
+          <div class="card-sub">Проверь подключение и открой приложение заново. ${escHtml(err.message)}</div>
         </div>
       `;
     }
