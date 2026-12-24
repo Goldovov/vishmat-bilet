@@ -12,7 +12,8 @@
   };
 
   const FC_CATS = {
-    core: 'Основы',
+    main: 'Главные вопросы',
+    core: 'Уроки с нуля',
     oral: 'Из билетов',
     original: 'Карточки допуска',
     notes: 'Из конспекта',
@@ -38,7 +39,7 @@
     data: { theory: [], tickets: [], practiceTypes: [], geometry: {cards:[], hints:{}}, facecontrol: [], cheatsheet: [] },
     tab: 'home',
     viewStack: [], // sub-views for back navigation
-    fcCat: 'core',
+    fcCat: 'main',
     fcIndex: 0,
     fcRevealed: false,
     theoryFilter: 'all',
@@ -223,6 +224,13 @@
       : item.quick || theory ? 'Запись по теории билета'
       : item.photo ? `Как в конспекте · ${escHtml(item.photo)}` : 'Запись в конспекте';
     const original = item.quick || item.a;
+    if (item.a) {
+      return `<div class="spoken" data-spoken="${item.id}">
+        <div class="spoken-label">Ответ по определению</div>
+        <div class="spoken-text">${formatRich(item.a)}</div>
+        ${theory ? `<details class="source-note"><summary>Запись по теории билета</summary><div class="para">${formatRich(theory.quick)}</div></details>` : ''}
+      </div>`;
+    }
     if (!spoken) return formatRich(original);
     return `<div class="spoken" data-spoken="${item.id}">
       <div class="spoken-label">Как ответить вслух</div>
@@ -600,8 +608,13 @@
   }
 
   // ==================== 2. FACECONTROL ====================
+  function mainQuestions() {
+    return state.data.facecontrol.filter(c => c.mainOrder).sort((a,b) => a.mainOrder - b.mainOrder);
+  }
+
   function getFilteredFC() {
     const all = state.data.facecontrol;
+    if (state.fcCat === 'main') return mainQuestions();
     if (state.fcCat === 'core') return lessons();
     if (state.fcCat === 'original') return all.filter(c=>!c.theoryId);
     if (state.fcCat === 'notes') return all.filter((c) => c.fromNotes);
@@ -620,12 +633,12 @@
       <h1>Фейсконтроль</h1>
       <div class="card stack">
         <b>Устный допуск</b>
-        <div class="card-sub">Ответь на 2–3 вопроса из карточек и теории билетов. Если все ответы верны, вытянешь билет с двумя вопросами и четырьмя задачами.</div>
+        <div class="card-sub">Ответь на 2–3 вопроса из карточек и теории билетов. Вопросы, которые звучали на зачёте, попадаются чаще. Если все ответы верны, вытянешь билет с двумя вопросами и четырьмя задачами.</div>
         <button class="btn btn-primary" id="btn-start-fc-exam">Пройти фейсконтроль →</button>
       </div>
       <h2>Тренировка по карточкам</h2>
       <select class="search-input" id="fc-find" aria-label="Перейти к вопросу"><option value="">Найти вопрос среди всех карточек</option>
-      ${state.data.facecontrol.map(c=>`<option value="${c.id}">${escHtml(c.lesson?.title || c.q)}</option>`).join('')}</select>
+      ${state.data.facecontrol.map(c=>`<option value="${c.id}">${escHtml(c.q)}</option>`).join('')}</select>
       <div class="chips" id="fc-cats">
         ${Object.entries(FC_CATS).map(([k, v]) => `
           <button class="chip ${state.fcCat === k ? 'active' : ''}" data-cat="${k}">${v}</button>
@@ -736,19 +749,28 @@
     return list[Math.floor(Math.random() * list.length)];
   }
 
+  function sameExamTopic(a,b) {
+    return a.id === b.id ||
+      !!(a.examTopic && a.examTopic === b.examTopic) ||
+      !!a.related?.includes(b.id) || !!b.related?.includes(a.id);
+  }
+
   function buildExam() {
     const original = state.data.facecontrol.filter(c => !c.theoryId);
     const oral = state.data.facecontrol.filter(c => c.theoryId);
-    const first = pick(original);
-    const second = pick(oral.filter(c => !c.related.includes(first.id)));
+    const main = mainQuestions();
+    const first = pick(main.length && Math.random() < 0.85 ? main : original);
+    const second = pick(oral.filter(c => !sameExamTopic(c, first)));
     const cards = [first, second];
     if (Math.random() < 0.5) {
       const geometry = state.data.geometry.cards.filter(c =>
         c.tickets.length && theoryId(c.lesson) !== second.theoryId &&
         !c.related.includes(first.id)
       );
-      const remaining = original.filter(c => c !== first && !second.related.includes(c.id));
-      cards.push(pick(geometry.length && Math.random() < 0.5 ? geometry : remaining));
+      const remaining = original.filter(c => cards.every(previous => !sameExamTopic(c, previous)));
+      const priority = remaining.filter(c => c.mainOrder);
+      const candidates = priority.length && Math.random() < 0.85 ? priority : remaining;
+      cards.push(pick(geometry.length && Math.random() < 0.2 ? geometry : candidates));
     }
     for (let i = cards.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -1572,7 +1594,7 @@
         fetch('data/theory.json').then((r) => r.json()),
         fetch('data/tickets.json').then((r) => r.json()),
         fetch('data/practice_types.json').then((r) => r.json()),
-        fetch('data/facecontrol.json?v=6').then((r) => r.json()),
+        fetch('data/facecontrol.json?v=9').then((r) => r.json()),
         fetch('data/geometry.json?v=7').then(r=>r.json()),
         fetch('data/spoken.json?v=8').then(r=>r.json()),
         fetch('data/cheatsheet.json').then((r) => r.json()),
