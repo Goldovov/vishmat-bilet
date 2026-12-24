@@ -1,15 +1,15 @@
-const CACHE_NAME = 'vyshmat-v9';
+const CACHE_NAME = 'vyshmat-v12';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=8',
-  './app.js?v=9',
+  './styles.css?v=11',
+  './app.js?v=12',
   './manifest.json',
   './icon.svg',
   './data/theory.json',
   './data/tickets.json',
   './data/practice_types.json',
-  './data/facecontrol.json?v=9',
+  './data/facecontrol.json?v=12',
   './data/geometry.json?v=7',
   './data/spoken.json?v=8',
   './data/cheatsheet.json'

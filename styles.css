@@ -566,6 +566,25 @@ html, body {
   padding: 20px 16px;
 }
 
+.flashcard.has-exam-ribbon {
+  position: relative;
+  padding-top: 36px;
+}
+
+.exam-ribbon {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  padding: 5px 14px 5px 20px;
+  border-top-right-radius: var(--radius);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 8px 50%);
+  background: #c62332;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 15px;
+}
+
 .fc-question {
   font-size: 17px;
   font-weight: 700;

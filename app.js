@@ -627,6 +627,7 @@
     const list = getFilteredFC();
     if (state.fcIndex >= list.length) state.fcIndex = 0;
     const card = list[state.fcIndex];
+    const showExamRibbon = state.fcCat === 'main' && card?.askedOnExam;
     const doneCount = list.filter((c) => state.progress.fc[c.id] === 3).length;
 
     el.innerHTML = `
@@ -651,7 +652,8 @@
       </div>
 
       ${card ? `
-      <div class="card flashcard">
+      <div class="card flashcard${showExamRibbon ? ' has-exam-ribbon' : ''}">
+        ${showExamRibbon ? '<span class="exam-ribbon">Было на экзамене</span>' : ''}
         <div class="row-between">
           <div class="row" style="gap:6px;flex-wrap:wrap;">
             ${card.examMark ? `<span class="badge badge-red">★ ${escHtml(card.examMark)}</span>` : ''}
@@ -755,11 +757,17 @@
       !!a.related?.includes(b.id) || !!b.related?.includes(a.id);
   }
 
+  function pickExamQuestion(pool) {
+    const main = pool.filter(c => c.mainOrder);
+    if (!main.length || Math.random() >= 0.85) return pick(pool);
+    // В основной подборке у подтверждённых вопросов двойной вес.
+    return pick([...main, ...main.filter(c => c.askedOnExam)]);
+  }
+
   function buildExam() {
     const original = state.data.facecontrol.filter(c => !c.theoryId);
     const oral = state.data.facecontrol.filter(c => c.theoryId);
-    const main = mainQuestions();
-    const first = pick(main.length && Math.random() < 0.85 ? main : original);
+    const first = pickExamQuestion(original);
     const second = pick(oral.filter(c => !sameExamTopic(c, first)));
     const cards = [first, second];
     if (Math.random() < 0.5) {
@@ -768,9 +776,7 @@
         !c.related.includes(first.id)
       );
       const remaining = original.filter(c => cards.every(previous => !sameExamTopic(c, previous)));
-      const priority = remaining.filter(c => c.mainOrder);
-      const candidates = priority.length && Math.random() < 0.85 ? priority : remaining;
-      cards.push(pick(geometry.length && Math.random() < 0.2 ? geometry : candidates));
+      cards.push(geometry.length && Math.random() < 0.2 ? pick(geometry) : pickExamQuestion(remaining));
     }
     for (let i = cards.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -1594,7 +1600,7 @@
         fetch('data/theory.json').then((r) => r.json()),
         fetch('data/tickets.json').then((r) => r.json()),
         fetch('data/practice_types.json').then((r) => r.json()),
-        fetch('data/facecontrol.json?v=9').then((r) => r.json()),
+        fetch('data/facecontrol.json?v=12').then((r) => r.json()),
         fetch('data/geometry.json?v=7').then(r=>r.json()),
         fetch('data/spoken.json?v=8').then(r=>r.json()),
         fetch('data/cheatsheet.json').then((r) => r.json()),
