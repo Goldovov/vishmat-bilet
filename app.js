@@ -1600,7 +1600,7 @@
         fetch('data/theory.json').then((r) => r.json()),
         fetch('data/tickets.json').then((r) => r.json()),
         fetch('data/practice_types.json').then((r) => r.json()),
-        fetch('data/facecontrol.json?v=12').then((r) => r.json()),
+        fetch('data/facecontrol.json?v=13').then((r) => r.json()),
         fetch('data/geometry.json?v=7').then(r=>r.json()),
         fetch('data/spoken.json?v=8').then(r=>r.json()),
         fetch('data/cheatsheet.json').then((r) => r.json()),
